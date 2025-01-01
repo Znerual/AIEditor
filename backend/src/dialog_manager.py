@@ -263,6 +263,10 @@ class DialogManager:
                 "evaluation": evaluation_timing
             } # evt add timing info from validation generator
         )
+
+        # TODO 
+        # store suggestions also in the document via delta with custom suggestion metadata
+        # dont load via stored function call positions, which are no longer valid since document could have changed
         return
 
     def _get_relevant_content_excerpts(self, current_content_selection, user_message, relevant_content_excerpts):
