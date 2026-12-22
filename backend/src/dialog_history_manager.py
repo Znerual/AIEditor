@@ -20,13 +20,10 @@ class DialogHistoryManager:
     def add_turn(self, history_entry: DialogHistory, user_message: str, action_plan: ActionPlan, function_calls: List, decision: Decision):
         """Adds a new turn to the dialog history."""
         existing_turns = history_entry.turns
-        print(f"Existing turns: {existing_turns}")
         new_turn = DialogTurn(user_message, action_plan, function_calls, decision).to_dict()
-        print(f"New turn: {new_turn}")
         total_turns = existing_turns + [new_turn]
         history_entry.turns = total_turns
         db.session.commit()
-        print(f"Updated turns: {history_entry.turns}")
 
     def update_dialog_history(self, history_entry: DialogHistory, history: List[DialogTurn]):
         """Updates the dialog history."""

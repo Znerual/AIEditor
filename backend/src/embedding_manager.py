@@ -123,7 +123,7 @@ class EmbeddingManager:
             #logging.debug(f"Generating random embedding for sequence: {sequence[:50]}... (hash: {hash_value})")
             return np.random.rand(768).tolist(), hash_value
         
-        logging.info(f"Generating embedding for sequence: {sequence[:50]}... (hash: {hash_value})")
+        logging.info(f"Generating embedding for sequence hash: {hash_value}")
         try:
             embedding = genai.embed_content(
                 model="models/embedding-004",
@@ -147,7 +147,7 @@ class EmbeddingManager:
     @staticmethod
     def _get_file_content_embeddings(file_content : FileContent) -> FileEmbedding:
         """Get the embedding for a file."""
-        logging.info(f"Getting embeddings for file content: {file_content.id} ({file_content.filepath})")
+        logging.info(f"Getting embeddings for file content: {file_content.id}")
 
         if file_content.file_embeddings.first():
             logging.info(f"Embeddings found in database for file content: {file_content.id}")
@@ -187,7 +187,7 @@ class EmbeddingManager:
         for i, sequence in enumerate(sequences):
             sequence_hash = EmbeddingManager._calculate_hash(sequence)
             if sequence_hash in sequence_hash_set:
-                logging.info(f"Skipping duplicate sequence: {sequence[:50]}... (hash: {sequence_hash})")
+                logging.info(f"Skipping duplicate sequence (hash: {sequence_hash})")
                 sequences.pop(i)
                 continue
             sequence_hashes.append(sequence_hash)
@@ -247,7 +247,7 @@ class EmbeddingManager:
     @staticmethod
     def _get_text_embeddings(text: str) -> Tuple[List[List[float]], List[str]]:
         """Get the embedding for a text."""
-        logging.info(f"Getting embeddings for text: {text[:50]}...")
+        logging.info(f"Getting embeddings for a text of {len(text)} characters")
         
         sequences = EmbeddingManager._split_text(text)
         sequence_hashes = []
@@ -286,14 +286,14 @@ class EmbeddingManager:
         else:
             logging.info("No new sequences to embed, all sequences already exist")
             
-        logging.info(f"Embeddings generated for text: {text[:50]}...")
+        logging.info(f"Embeddings generated for a text of {len(text)} characters")
         return total_embeddings, sequence_hashes
 
         
     @staticmethod
     def _get_document_embeddings(document : Document) -> FileEmbedding:
         """Get the embedding for a document."""
-        logging.info(f"Getting embeddings for document: {document.id} ({document.title})")
+        logging.info(f"Getting embeddings for document: {document.id}")
         existing_file_embedding = document.file_embedding
         if existing_file_embedding and document.embedding_valid:
             logging.info(f"Embeddings found in database for document: {document.id}")
@@ -417,7 +417,7 @@ class EmbeddingManager:
         Returns:
             List of FileEmbedding objects ordered by similarity
         """
-        logging.info(f"Finding similar sequences for text: {text[:50]}... (limit: {limit})")
+        logging.info(f"Finding similar sequences (limit: {limit})")
         try:
             if not embedding_ids:
                 logging.warning("No embeddings provided for similarity search")
@@ -449,7 +449,7 @@ class EmbeddingManager:
     @staticmethod
     def find_similar_files(text: str, embedding_ids: Iterable[int], limit: int = 5):
         """Finds files similar to the given text using vector similarity search."""
-        logging.info(f"Finding similar files for text: {text[:50]}... (limit: {limit})")
+        logging.info(f"Finding similar files (limit: {limit})")
         
         similar_sequences = EmbeddingManager._find_similar_sequences(text, embedding_ids, limit)
 

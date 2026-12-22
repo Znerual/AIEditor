@@ -130,11 +130,11 @@ Return a JSON object matching the RefineAction model:
             )
         for action in actions:
             prompt = self.generate_refinement_prompt(action, user_message, history, document_text, document_html)
-            logger.info(f"Refinement prompt: {prompt}")
+            logger.debug(f"Refining an action, prompt of {len(prompt)} characters")
             try:
                 refine_action = self.refining_model.generate_content(prompt)
             except Exception as e:
-                logger.error(f"Failed to generate refinement for action: {str(e)}")
+                logger.error(f"Failed to generate refinement for action: {type(e).__name__}")
                 yield IntermediaryResult(
                     type="error",
                     message={

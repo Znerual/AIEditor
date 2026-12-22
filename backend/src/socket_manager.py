@@ -61,7 +61,7 @@ class SocketManager:
         @self._socketio.on('connect')
         def handle_connect():
             self.emit_event(WebSocketEvent("server_connects", {}))
-            print("Client connected, before authentification")
+            logger.debug("Client connected, before authentication")
 
         # client disconnects from server
         @self._socketio.on('disconnect')
@@ -71,18 +71,17 @@ class SocketManager:
                 document_id = session.get('document_id')
                 if document_id:
                     leave_room(document_id)
-                    print(f"Client left room {document_id}")  # Log leaving room for debug
-                print('Client disconnected') # Log disconnect for debug
+                    logger.debug(f"Client left room {document_id}")  # Log leaving room for debug
+                logger.debug('Client disconnected') # Log disconnect for debug
 
             except KeyError as e:
-                print(f"Error during disconnect: {e}")
+                logger.error(f"Error during disconnect: {e}")
 
 
         @self._socketio.on('client_authenticates')
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_client_authenticates(user_id, data): 
-            print("Client tries to authenticate")
-            print(f'Client authenticated: user_id={user_id}')
+            logger.debug(f'Client authenticated: user_id={user_id}')
 
         @self._socketio.on('client_leave_document')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -114,8 +113,8 @@ class SocketManager:
                 )
 
             except Exception as e:
-                print(f"Error handling client_leave_document: {e}")
-                self.emit_event(WebSocketEvent('server_error', {'message': str(e)}))
+                logger.error(f"Error handling client_leave_document: {type(e).__name__}")
+                self.emit_event(WebSocketEvent('server_error', {'message': 'The request could not be processed'}))
 
            
         @self._socketio.on('client_get_document')
@@ -125,13 +124,12 @@ class SocketManager:
                 document_id = data.get('documentId')
                 
                 if not document_id:
-                    print(data)
                     raise ValueError("Missing documentId field in handle_get_document")
                 
                 access_rights = DocumentManager.get_access_rights(user_id, document_id)
 
                 if not access_rights:
-                    print(f"WARNING! Client {user_id} tries to get unauthorized access to document {document_id}.")
+                    logger.warning(f"Client {user_id} tries to get unauthorized access to document {document_id}.")
                     return
                 
                 document = db.session.get(Document, document_id)
@@ -175,8 +173,8 @@ class SocketManager:
                 }))
                 
             except Exception as e:
-                print(f"Error getting document: {str(e)}")
-                self.emit_event(WebSocketEvent('error', {'message': str(e)}))
+                logger.error(f"Error getting document: {type(e).__name__}")
+                self.emit_event(WebSocketEvent('error', {'message': 'The request could not be processed'}))
         
         @self._socketio.on('client_text_change')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -203,8 +201,8 @@ class SocketManager:
                                 room=document_id, include_self=False)
                 
             except Exception as e:
-                print(f"Error handling text change server: {str(e)}")
-                self.emit_event(WebSocketEvent('error', {'message': str(e), 'type' : str(type(e))}))
+                logger.error(f"Error handling text change server: {type(e).__name__}")
+                self.emit_event(WebSocketEvent('error', {'message': 'The request could not be processed'}))
         
         @self._socketio.on('client_request_suggestions')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -242,11 +240,11 @@ class SocketManager:
                         'requestId': request_id
                     }))
 
-                print(f"Title Mnaually set: {document.title_manually_set}, len content string: {len(content_str)}")
+                logger.debug(f"Title manually set: {document.title_manually_set}, len content string: {len(content_str)}")
 
                 # Generate a title for the document
                 if (not document.title or (document.title and not len(document.title) > 3)) and not document.title_manually_set and len(content_str) > Config.TITLE_DOCUMENT_LENGTH_THRESHOLD:
-                    print("Generating title")
+                    logger.debug("Generating title")
                     title = self._autocomplete_manager.generate_title(content_str)
                     if title:
                         document.title = title
@@ -259,8 +257,8 @@ class SocketManager:
                 
                 
             except Exception as e:
-                print(f"Error handling generating suggestions: {str(e)}")
-                self.emit_event(WebSocketEvent('error', {'message': str(e), 'type' : str(type(e))}))
+                logger.error(f"Error handling generating suggestions: {type(e).__name__}")
+                self.emit_event(WebSocketEvent('error', {'message': 'The request could not be processed'}))
         
         
         @self._socketio.on('client_title_change')
@@ -288,15 +286,14 @@ class SocketManager:
                     'userId' : user_id,
                 }), room=document_id, include_self=False)
             except Exception as e:
-                print(f"Error handling title change: {str(e)}")
-                self.emit_event(WebSocketEvent('error', {'message': str(e), 'type' : str(type(e))}))
+                logger.error(f"Error handling title change: {type(e).__name__}")
+                self.emit_event(WebSocketEvent('error', {'message': 'The request could not be processed'}))
                 return False
             
         @self._socketio.on('client_content_changes')
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_client_content_changes(user_id, data):
-            print("Content uploaded or selection changed")
-            print(data)
+            logger.debug("Content uploaded or selection changed")
             if not self._require_access(user_id, session.get('document_id'), message='No rights to upload content'):
                 return
             selection = DocumentManager.filter_accessible_content(user_id, data)
@@ -310,7 +307,7 @@ class SocketManager:
         def handle_client_structure_uploaded(user_id, data):
             if not self._require_access(user_id, session.get('document_id'), message='No rights to change structure'):
                 return
-            print("Structure uploaded")
+            logger.debug("Structure uploaded")
             if not data:
                 self.emit_event(WebSocketEvent('server_error', {'message': 'Missing data'}))
                 return
@@ -336,7 +333,7 @@ class SocketManager:
 
             # Extract structure from the uploaded text
             extracted_structure = self._structure_manager.extract_structure(structure_text)
-            print("Extracted structure:", extracted_structure)
+            logger.debug(f"Extracted a structure of {len(extracted_structure)} characters")
 
             # get the current document
             document_id = session.get('document_id')
@@ -369,7 +366,7 @@ class SocketManager:
             if not self._require_access(user_id, session.get('document_id')):
                 return
             
-            print("Structure removed")
+            logger.debug("Structure accepted")
             if not data or not 'content' in data:
                 self.emit_event(WebSocketEvent('server_error', {'message': 'Missing data'}))
                 return
@@ -393,13 +390,13 @@ class SocketManager:
                 'title': document.title,
                 'content': data["content"]
             }), room=document_id, include_self=False)
-            print("Document content updated")
+            logger.debug("Document content updated")
             
 
         @self._socketio.on('client_structure_rejected')
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_client_structure_rejected(user_id, data):
-            print("Structure rejected")
+            logger.debug("Structure rejected")
 
         @self._socketio.on('client_chat')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -450,7 +447,7 @@ class SocketManager:
                     if DocumentManager.get_access_rights(user_id, document_id) not in ("owner", "edit"):
                         response_dict["suggested_edits"] = []
                   
-                    logger.info(f"Final Response data: {response_dict}")
+                    logger.info(f"Final response with {len(response_dict['suggested_edits'])} suggested edits")
 
                     self.emit_event(WebSocketEvent(
                         "server_chat_answer_final", 
@@ -499,7 +496,7 @@ class SocketManager:
                     "delta_ops": delta.ops,
                 }))
             except Exception as e:
-                self.emit_event(WebSocketEvent("server_error", {"message": str(e)}))
+                self.emit_event(WebSocketEvent("server_error", {"message": "The request could not be processed"}))
         
 
         @self._socketio.on("client_delete_chat_history")
@@ -539,11 +536,10 @@ class SocketManager:
         try:
             self._socketio.emit(event.name, event.data, **kwargs)
             if Config.SHOW_EMIT_SUCCESS:
-                print(f"🚀 Emitting event '{event.name}' with data: {event.data} and kwargs {kwargs}")
-                print(f"✅ Successfully emitted event '{event.name}'")
+                logger.debug(f"Emitted event '{event.name}' with kwargs {kwargs}")
             return True
         except Exception as e:
-            print(f"❌ Error emitting event: {str(e)}")
+            logger.error(f"Error emitting event '{event.name}': {type(e).__name__}")
             return False
     
     @property

@@ -27,7 +27,7 @@ def delta_to_string(delta: Delta) -> str:
     try:
         return composed_delta.document()
     except Exception as e:
-        logger.warning(f"Error converting delta to string: {e}\n{composed_delta}")
+        logger.warning(f"Error converting delta to string: {type(e).__name__}")
         text = ""
         for op in delta.ops:
             #print(op)

@@ -69,7 +69,7 @@ class DebugModel:
         self.model_name = model_name
 
     def generate_content(self, prompt, tools=None, safety_settings=None, generation_config=None):
-        logging.debug(f"({self.model_type}) generating content for prompt: {prompt}")
+        logging.debug(f"({self.model_type}) generating content for a prompt of {len(prompt)} characters")
         time.sleep(1)
         if self.model_name == 'planning':
             # Simulate a more elaborate action plan with some intentional errors
@@ -289,7 +289,7 @@ class AnthropicLLM(LLM):
 
         # Log generation details
         logging.info(f"Content generated in {duration:.2f} seconds (model: {self.name}, user: {user_id if user_id is not None else 'N/A'})")
-        logging.debug(f"Prompt: {prompt[:100]}..., Response: {message.content[:100]}...")
+        logging.debug(f"Prompt of {len(prompt)} characters answered")
 
         # Handle structured output if schema is specified
         
@@ -343,7 +343,6 @@ class GeminiLLM(LLM):
             start_time = time.time()
             
             response = self._model_instance.generate_content(prompt, **kwargs)
-            logging.info(f"Generated content: {response.text}")
             
             end_time = time.time()
 
@@ -358,7 +357,7 @@ class GeminiLLM(LLM):
             # Log generation details
             duration = end_time - start_time
             logging.info(f"Content generated in {duration:.2f} seconds (model: {self.name}, user: {user_id if user_id is not None else 'N/A'})")
-            logging.debug(f"Prompt: {prompt[:100]}..., Response: {response.text[:100]}... Input Tokens: {input_tokens}, Output Tokens: {output_tokens}")
+            logging.debug(f"Input Tokens: {input_tokens}, Output Tokens: {output_tokens}")
           
 
             return self._validate_response(response.text)
@@ -470,7 +469,7 @@ class OllamaLLM(LLM):
                         try:
                             yield json.loads(line)
                         except json.JSONDecodeError:
-                            logging.error(f"Failed to decode JSON: {line}")
+                            logging.error("Failed to decode JSON")
                             yield {"error": "Failed to decode JSON", "line": line.decode()}
             else:
                 return response.json()
@@ -507,7 +506,7 @@ class OllamaLLM(LLM):
                         try:
                             yield json.loads(line)
                         except json.JSONDecodeError:
-                            logging.error(f"Failed to decode JSON: {line}")
+                            logging.error("Failed to decode JSON")
                             yield {"error": "Failed to decode JSON", "line": line.decode()}
             else:
                 return response.json()
@@ -552,7 +551,7 @@ class OllamaLLM(LLM):
                         try:
                             yield json.loads(line)
                         except json.JSONDecodeError:
-                            logging.error(f"Failed to decode JSON: {line}")
+                            logging.error("Failed to decode JSON")
                             yield {"error": "Failed to decode JSON", "line": line.decode()}
             else:
                 return response.json()
@@ -601,7 +600,7 @@ class OllamaLLM(LLM):
                             decoded_chunk = json.loads(chunk.decode("utf-8"))
                             yield decoded_chunk
                         except json.JSONDecodeError:
-                            logging.error(f"Failed to decode JSON: {chunk}")
+                            logging.error("Failed to decode JSON")
                             yield {"error": "Failed to decode JSON", "line": chunk.decode()}
             else:
                 response_data = response.json()
@@ -620,9 +619,7 @@ class OllamaLLM(LLM):
                 logging.info(
                     f"Content generated in {duration:.2f} seconds (model: {self.name}, user: {user_id if user_id is not None else 'N/A'})"
                 )
-                logging.debug(
-                    f"Prompt: {prompt[:100]}..., Response: {ollama_response.text[:100]}... Input Tokens: {ollama_response.usage_metadata['prompt_eval_count']}, Output Tokens: {ollama_response.usage_metadata['candidates_token_count']}"
-                )
+                logging.debug(f"Input Tokens: {ollama_response.usage_metadata['prompt_eval_count']}, Output Tokens: {ollama_response.usage_metadata['candidates_token_count']}")
 
                 return self._validate_response(ollama_response.text)
 
@@ -662,7 +659,7 @@ class OllamaLLM(LLM):
                         try:
                             yield json.loads(line)
                         except json.JSONDecodeError:
-                            logging.error(f"Failed to decode JSON: {line}")
+                            logging.error("Failed to decode JSON")
                             yield {"error": "Failed to decode JSON", "line": line.decode()}
             else:
                 return response.json()

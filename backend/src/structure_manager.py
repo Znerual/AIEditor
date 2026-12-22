@@ -1,6 +1,9 @@
 # backend/src/structure_manager.py
 import google.generativeai as genai
 from models import Document
+import logging
+
+logger = logging.getLogger('eddy_logger')
 
 class StructureManager:
     def __init__(self, llm_manager, debug=False):
@@ -23,7 +26,7 @@ class StructureManager:
             )
             return response.text
         except Exception as e:
-            print(f"Error extracting structure: {e}")
+            logger.error(f"Error extracting structure: {type(e).__name__}")
             return ""
 
     def apply_structure(self, document: Document, structure: str) -> str:
@@ -48,5 +51,5 @@ class StructureManager:
                 )
                 return response.text
         except Exception as e:
-            print(f"Error applying structure to document: {e}")
+            logger.error(f"Error applying structure to document: {type(e).__name__}")
             return ""

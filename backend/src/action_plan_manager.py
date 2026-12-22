@@ -308,7 +308,7 @@ class ActionPlanManager:
         """Handles variable naming problems in the action plan."""
         
         fix_start = time.time()
-        logging.error(f"Problems found in generated action plan due to variable naming problems: {variable_naming_problems}")
+        logging.error(f"Generated action plan has {len(variable_naming_problems)} variable naming problems")
         
         # First yield: Inform about the start of the fixing process
         yield IntermediaryResult(
@@ -348,8 +348,8 @@ class ActionPlanManager:
 
             # Re-validate after fixing attempt
             variable_naming_problems, variable_naming_warnings = self._validate_action_plan_variables(action_plan)
-            logging.info(f"Variable naming problems after attempt {fix_counter}: {variable_naming_problems}")
-            logging.debug(f"Variable naming warnings after attempt {fix_counter}: {variable_naming_warnings}")
+            logging.info(f"{len(variable_naming_problems)} variable naming problems after attempt {fix_counter}")
+            logging.debug(f"{len(variable_naming_warnings)} variable naming warnings after attempt {fix_counter}")
 
             # If no more problems, yield success status and return
             if not variable_naming_problems:
@@ -381,7 +381,7 @@ class ActionPlanManager:
     def _handle_find_text_mistakes(self, user_message: str, document_text: str, action_plan: ActionPlan, variable_position_problems: List[Tuple[str, int, str]], variable_position_mistakes: List[str], history_entry: DialogHistory) -> Generator[IntermediaryResult, None, None]:
         """Handles find_text action mistakes in the action plan."""
         mistakes_fix_start = time.time()
-        logging.info(f"Failed to generate action plan due to find_text action mistakes: {variable_position_mistakes}")
+        logging.info(f"Action plan has {len(variable_position_mistakes)} find_text mistakes")
 
         # First yield: Inform about the start of the fixing process
         yield IntermediaryResult(
@@ -458,11 +458,11 @@ class ActionPlanManager:
     def _handle_find_text_problems(self, user_message: str, document_text: str, action_plan: ActionPlan, variable_positions: Dict[str,  List[int]], variable_position_problems: List[Tuple[str, int, str]], history_entry: DialogHistory):
         """Handles find_text action problems (ambiguous matches) in the action plan."""
         problems_fix_start = time.time()
-        logging.info(f"Failed to generate action plan due to find_text action problems: {variable_position_problems}\n Query the model for resolution.")
+        logging.info(f"Action plan has {len(variable_position_problems)} find_text problems, querying the model")
 
         unique_variable_positions = {}
         for variable, action_index, problem in variable_position_problems:
-            logging.info(f"Problem: {problem}")
+            logging.info("Resolving a find_text problem")
             prompt = f"""## Action Plan Repair
 I have an action plan that has a problem with a find_text action, resulting in multiple matches.
 Here is the user message, the document content, the action plan, problematic action and the identified problem.
@@ -492,7 +492,7 @@ If you think that none is correct, return -1.
             try:
                 selection = self.select_find_text_match_model.generate_content(prompt)
             except Exception as e:
-                logging.error(f"Error generating fix for non-exclusive matches: {e}")
+                logging.error(f"Error generating fix for non-exclusive matches: {type(e).__name__}")
                 yield IntermediaryResult(
                     type="error",
                     message={
@@ -696,18 +696,18 @@ If you think that none is correct, return -1.
         try:
             fixed_action_plan = self.fix_planning_model.generate_content(prompt)
         except Exception as e:
-            logging.error(f"Error generating fixed action plan: {e}")
+            logging.error(f"Error generating fixed action plan: {type(e).__name__}")
             return None
 
-        logging.info(f"Model response for fixing action plan: {fixed_action_plan}")
+        logging.info("Received a fixed action plan from the model")
 
         # Validate the fixed action plan
         validation_problems, validation_warnings = self._validate_action_plan_variables(fixed_action_plan)
         if validation_problems:
-            logging.info(f"Fixed action plan still has problems: {validation_problems}")
+            logging.info(f"Fixed action plan still has {len(validation_problems)} problems")
 
         if validation_warnings:
-            logging.info(f"Fixed action plan still has warnings: {validation_warnings}")
+            logging.info(f"Fixed action plan still has {len(validation_warnings)} warnings")
 
         return fixed_action_plan
 
@@ -766,15 +766,15 @@ If you think that none is correct, return -1.
         # Validate the fixed action plan
         validation_problems, validation_warnings = self._validate_action_plan_variables(fixed_action_plan)
         if validation_problems:
-            logging.error(f"Fixed action plan still has variable naming problems: {validation_problems}")
+            logging.error(f"Fixed action plan still has {len(validation_problems)} variable naming problems")
 
         if validation_warnings:
-            logging.info(f"Fixed action plan still has variable naming warnings: {validation_warnings}")
+            logging.info(f"Fixed action plan still has {len(validation_warnings)} variable naming warnings")
 
         # Further validate specifically for find_text issues
         _,_, find_text_mistakes, _ = self._validate_find_text_actions(document_text, fixed_action_plan)
         if find_text_mistakes:
-            logging.error(f"Fixed action plan still has find_text problems: {find_text_mistakes}")
+            logging.error(f"Fixed action plan still has {len(find_text_mistakes)} find_text problems")
 
         return fixed_action_plan
 
@@ -802,7 +802,7 @@ If you think that none is correct, return -1.
         # Iterate through each find_text action
         for i, action in enumerate(action_plan.find_actions):
             search_text = action.find_action_text
-            logging.info(f"Running search text action for search text: '{search_text}'")
+            logging.info(f"Action {i + 1}: Searching for a text of {len(search_text)} characters")
 
             if search_text == "":
                 mistakes.append(f"Action {i + 1}: Empty search text")
@@ -816,7 +816,7 @@ If you think that none is correct, return -1.
 
             if not exact_matches:
                 # 2. Fuzzy Search (if exact search fails):
-                logging.info(f"Action {i + 1}: Exact search for '{search_text}' failed. Trying fuzzy search...")
+                logging.info(f"Action {i + 1}: Exact search failed. Trying fuzzy search...")
 
                 # Find all fuzzy matches above the threshold
                 fuzzy_matches = process.extract(search_text, [document_text], scorer=fuzz.partial_ratio, limit=None)
@@ -828,18 +828,11 @@ If you think that none is correct, return -1.
 
                             ambiguous_positions[action.find_action_variable_name].append(start_pos)
 
-                            logging.debug(
-                                f"Action {i + 1}: Used fuzzy match '{best_match}' (score: {score}) for '{search_text}'. "
-                                f"Start: {start_pos}"
-                            )
+                            logging.debug(f"Action {i + 1}: Used a fuzzy match (score: {score}) at {start_pos}")
                         # Add a warning message about using fuzzy matches
-                        logging.info(
-                            f"Warning: Action {i + 1}: Used fuzzy matches for '{search_text}' (best score: {score}).")
+                        logging.info(f"Warning: Action {i + 1}: Used fuzzy matches (best score: {score}).")
                     else:
-                        logging.info(
-                            f"Action {i + 1}: Failed to find text '{search_text}' in document "
-                            f"(best fuzzy match score below threshold: {score} for match '{best_match}')"
-                        )
+                        logging.info(f"Action {i + 1}: Text not found (best fuzzy match score below threshold: {score})")
                         # Continue to the next action since no good matches were found
                         continue
 
@@ -849,14 +842,14 @@ If you think that none is correct, return -1.
                     start_pos = match.start()
                     ambiguous_positions[action.find_action_variable_name].append(start_pos)
 
-                logging.info(f"Found exact matches: {exact_matches}")
+                logging.info(f"Found {len(exact_matches)} exact matches")
 
             if not ambiguous_positions[action.find_action_variable_name]:
                 mistakes.append(f"Action {i + 1}: Failed to find text '{search_text}' in document")
             elif len(ambiguous_positions[action.find_action_variable_name]) > 1:
                 problems.append((action.find_action_variable_name, i,
                                 f"Action {i + 1}: Multiple matches at positions {','.join(ambiguous_positions[action.find_action_variable_name])} found for '{search_text}' in document."))
-                logging.info(f"Too many occurences of the text '{search_text}' found")
+                logging.info(f"Action {i + 1}: Too many occurrences of the search text")
             else:
                 # Only one position was found, convert list to single int
                 unique_positions[action.find_action_variable_name] = ambiguous_positions[action.find_action_variable_name][0]
@@ -959,7 +952,7 @@ If you think that none is correct, return -1.
             A list of FunctionCall objects representing the pre-run actions.
         """
 
-        logging.debug(f"Pre-running actions {action_plan}")
+        logging.debug("Pre-running actions")
 
         results: List[FunctionCall] = []
 
@@ -967,9 +960,7 @@ If you think that none is correct, return -1.
         for i, action in enumerate(action_plan.edit_actions):
             if action.action_type == EditActionType.INSERT_TEXT:
                 if not action.action_text_input:
-                    logger.error(
-                        f"Action {i + 1}: Missing text input for inserting text at of the action: {action.action_explanation}"
-                    )
+                    logger.error(f"Action {i + 1}: Missing text input for inserting text")
                     continue
 
                 results.append(
@@ -1002,9 +993,7 @@ If you think that none is correct, return -1.
                     )
                 else:  # EditActionType.REPLACE_TEXT
                     if not action.action_text_input:
-                        logger.error(
-                            f"Action {i + 1}: Missing text input for replacing text between {start_pos} and {end_pos} of the action: {action.action_explanation}"
-                        )
+                        logger.error(f"Action {i + 1}: Missing text input for replacing text between {start_pos} and {end_pos}")
                         continue
                     results.append(
                         FunctionCall(
@@ -1026,7 +1015,7 @@ If you think that none is correct, return -1.
 
             if action.action_type == FormatActionType.CHANGE_HEADING_LEVEL_FORMATTING:
                 if not action.format_parameter:
-                    logger.error(f"Action {i + 1}: Missing level parameter for action {action.action_explanation}")
+                    logger.error(f"Action {i + 1}: Missing level parameter")
                     continue
                 results.append(
                     FunctionCall(
@@ -1043,9 +1032,7 @@ If you think that none is correct, return -1.
 
             elif action.action_type == FormatActionType.MAKE_LIST_FORMATTING:
                 if not action.format_parameter:
-                    logger.error(
-                        f"Action {i + 1}: Missing list_type parameter for action {action.action_explanation}"
-                    )
+                    logger.error(f"Action {i + 1}: Missing list_type parameter")
                     continue
 
                 results.append(
@@ -1076,7 +1063,7 @@ If you think that none is correct, return -1.
 
             elif action.action_type == FormatActionType.INSERT_CODE_BLOCK_FORMATTING:
                 if not action.format_parameter:
-                    logger.error(f"Action {i + 1}: Missing code parameter for action {action.action_explanation}")
+                    logger.error(f"Action {i + 1}: Missing code parameter")
                     continue
 
                 results.append(

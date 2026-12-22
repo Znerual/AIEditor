@@ -160,7 +160,7 @@ def setup_routes(app, file_processor):
             return jsonify({'message': f'Collaborator {collaborator_email} added with {rights} access to document {document_id}'}), 200
         except Exception as e:
             db.session.rollback()
-            print(f"Error adding collaborator: {e}")
+            logger.error(f"Error adding collaborator: {type(e).__name__}")
             return jsonify({'message': 'Failed to add collaborator'}), 500
 
     @app.route('/api/thumbnails', methods=['POST'])
@@ -200,7 +200,7 @@ def setup_routes(app, file_processor):
 
         except Exception as e:
             db.session.rollback()
-            logger.error(f"Error during thumbnail creation: {e}")
+            logger.error(f"Error during thumbnail creation: {type(e).__name__}")
             return jsonify({'message': 'Thumbnail creation failed'}), 500
 
     @app.route('/api/thumbnails/<int:thumbnail_id>', methods=['GET'])
@@ -272,15 +272,15 @@ def setup_routes(app, file_processor):
             return jsonify({'message': 'Database integrity error'}), 500
 
         except Exception as e:
-            logger.error(f"Authentication or room joining error: {e}")
-            return jsonify({'message': str(e)}), 500
+            logger.error(f"Error while creating a document: {type(e).__name__}")
+            return jsonify({'message': 'Failed to create document'}), 500
 
 
     @app.route('/api/user/search_documents', methods=['GET'])
     @Auth.rest_auth_required
     def search_documents(user_id):
         search_term = request.args.get('search_term')
-        logger.info(f"Searching documents for user: {user_id} with term: '{search_term}'")
+        logger.info(f"Searching documents for user: {user_id}")
         if not search_term:
             logger.warning("Document search failed: Missing search term.")
             return jsonify({'message': 'Missing search term'}), 400
@@ -293,7 +293,6 @@ def setup_routes(app, file_processor):
         
 
         try:
-            print("Searching for documents with term", search_term)
             # Fetch documents owned by the user
             owned_documents = Document.query.filter_by(user_id=user_id).all()
 
@@ -354,8 +353,8 @@ def setup_routes(app, file_processor):
             return jsonify(documents_data)
 
         except Exception as e:
-            logger.error(f"Error during document search: {e}")
-            return jsonify({'message': 'Error during document search', 'error': str(e)}), 500
+            logger.error(f"Error during document search: {type(e).__name__}")
+            return jsonify({'message': 'Error during document search'}), 500
 
     @app.route('/api/user/documents', methods=['GET'])
     @Auth.rest_auth_required

@@ -25,7 +25,7 @@ class DebugResponse:
         self.text = text
 class DebugModel:
     def generate_content(self, prompt):
-        logging.debug(f"DebugModel generating content for prompt: {prompt}")
+        logging.debug(f"DebugModel generating content for a prompt of {len(prompt)} characters")
         time.sleep(1)
         return DebugResponse(f"Debug answer for prompt: {prompt}")
 
@@ -94,7 +94,7 @@ class AutocompleteManager:
         Handle changes in user's file selection.
         """
         logging.info(f"Handling user content change for user {user_id}")
-        logging.debug(f"File selection: {file_selection}, current selection: {self.user_content_file_selection.get(user_id, [])}")
+        logging.debug(f"File selection of {len(file_selection)} items")
         with self.user_content_file_selection_lock:
             current_selection = self.user_content_file_selection.get(user_id, [])
             current_set = {(item['file_id'], item['content_type']) for item in current_selection}
@@ -117,7 +117,7 @@ class AutocompleteManager:
         """
         Safely extract the content window around the cursor position.
         """
-        logging.debug(f"Getting content window for content: {content[:100]}..., cursor position: {cursor_position}")
+        logging.debug(f"Getting content window, cursor position: {cursor_position}")
         if not content:
             logging.debug("Content is empty, returning empty window")
             return "", 0, 0
@@ -129,7 +129,7 @@ class AutocompleteManager:
         window_text = content[start:cursor_position] + '*CURSOR*' + content[cursor_position:end]
         relative_cursor = cursor_position - start
         
-        logging.debug(f"Window extracted: {window_text[:100]}..., relative cursor: {relative_cursor}, window start: {start}")
+        logging.debug(f"Window extracted, relative cursor: {relative_cursor}, window start: {start}")
         return window_text, relative_cursor, start
     
     def _should_refresh_search(self, 
@@ -159,8 +159,6 @@ class AutocompleteManager:
         overlap_current = current_window[overlap_start:overlap_end]
         overlap_last = last_context.window_text[max(0, current_window_start - last_context.window_start):min(len(last_context.window_text), len(last_context.window_text) - (current_window_start - last_context.window_start) + len(current_window) - len(last_context.window_text))]
         
-        logging.debug(f"Current window overlap: {overlap_current[:50]}...")
-        logging.debug(f"Last window overlap: {overlap_last[:50]}...")
 
         changes = sum(1 for a, b in zip(overlap_current, overlap_last) if a != b)
         logging.debug(f"Number of changes in overlap: {changes}")
@@ -236,8 +234,7 @@ class AutocompleteManager:
             Prefer specific, contextual completions over generic ones. 
             Only output the suggestions, one per line.
             """
-            print(prompt)
-            logging.debug(f"Sending prompt to model: {prompt[:200]}...")
+            logging.debug(f"Sending prompt of {len(prompt)} characters to model")
             response = self.model.generate_content(prompt)
             
             suggestions = [
@@ -245,17 +242,17 @@ class AutocompleteManager:
                 for suggestion in response.split('\n')
                 if suggestion.strip()
             ]
-            logging.debug(f"Suggestions generated: {suggestions}")
+            logging.debug(f"{len(suggestions)} suggestions generated")
             
             return suggestions
             
         except Exception as e:
-            logging.error(f"Error getting suggestions: {str(e)}")
+            logging.error(f"Error getting suggestions: {type(e).__name__}")
             return []
         
     def generate_title(self, text: str) -> Optional[str]:
         """Generate a title for the given text using Gemini."""
-        logging.info(f"Generating title for text: {text[:50]}...")
+        logging.info("Generating title")
         if self.debug:
             logging.info("Debug mode is on, returning a dummy title.")
             return f"Debug Title for: {text[:20]}..."
@@ -264,9 +261,9 @@ class AutocompleteManager:
             prompt = f"Generate a concise title for the following text:\n\n{text}\n\nTitle:"
             response = self.model.generate_content(prompt)
             title = response.strip()
-            logging.info(f"Title generated successfully: {title}")
+            logging.info("Title generated successfully")
             return title
         
         except Exception as e:
-            logging.error(f"Error generating title: {e}")
+            logging.error(f"Error generating title: {type(e).__name__}")
             return None

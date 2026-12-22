@@ -65,9 +65,7 @@ class DialogManager:
             A dictionary containing the response text and suggested edits.
         """
         start_time = time.time()
-        logging.debug(
-            f"Getting response for user {user_id}, message: {user_message}, document: {document_id}, content selection: {current_content_selection}"
-        )
+        logging.debug(f"Getting response for user {user_id}, document: {document_id}")
 
         # Retrieve dialog history
         history_start = time.time()
@@ -77,7 +75,7 @@ class DialogManager:
             history_entry = DialogHistory.query.get(history_entry_id)
 
         history = history_entry.get_turns()
-        logging.info(f"Retrieved dialog history {history}")
+        logging.info(f"Retrieved dialog history with {len(history)} turns")
         logging.debug(f"Retrieved dialog history in {time.time() - history_start:.3f}s")
         history_timing = time.time() - history_start
 
@@ -101,18 +99,18 @@ class DialogManager:
         plan_start = time.time()
         action_plan_prompt = self.action_plan_manager._build_action_plan_prompt(user_message, history, document_html,
                                                                            relevant_content_excerpts)
-        logging.debug("Action plan prompt: " + action_plan_prompt)
+        logging.debug(f"Action plan prompt of {len(action_plan_prompt)} characters")
         try:
             action_plan: ActionPlan = self.planning_model.generate_content(action_plan_prompt)
         except Exception as e:
-            logging.error(f"Error generating action plan: {e}")
+            logging.error(f"Error generating action plan: {type(e).__name__}")
             yield FinalResult(status="error", response="Failed to generate action plan due to an error.", suggested_edits=[])
             self.dialog_history_manager.add_turn(history_entry, user_message,
                                                  ActionPlan(find_actions=[], edit_actions=[], format_actions=[]), [],
                                                  Decision.REJECT)
             return
 
-        logging.debug(f"Generated action plan in {time.time() - plan_start:.3f}s: {str(action_plan)}")
+        logging.debug(f"Generated action plan in {time.time() - plan_start:.3f}s")
         yield IntermediaryResult(
             type="status", 
             message=IntermediaryStatus(
@@ -146,9 +144,7 @@ class DialogManager:
                     positions = intermediary_result.message.positions
                   
 
-                    logging.debug(
-                        f"Extracted variables and positions: {action_plan.find_actions}"
-                    )
+                    logging.debug(f"Extracted {len(action_plan.find_actions)} find actions")
 
         yield IntermediaryResult(
             type="status", 
@@ -167,7 +163,7 @@ class DialogManager:
         prerun_start = time.time()
         actions = self.action_plan_manager._pre_run_actions(action_plan, positions)
         prerun_timing = time.time() - prerun_start
-        logging.debug(f"Pre-run completed in {prerun_timing:.3f}s: {str(actions)}")
+        logging.debug(f"Pre-run completed in {prerun_timing:.3f}s: {len(actions)} actions")
         yield IntermediaryResult(
             type="status", 
             message=IntermediaryStatus(
@@ -209,13 +205,13 @@ class DialogManager:
         try:
             evaluation = self.evaluation_model.generate_content(evaluation_prompt)
         except Exception as e:
-            logging.error(f"Error generating evaluation: {e}")
+            logging.error(f"Error generating evaluation: {type(e).__name__}")
             yield FinalResult(status="error", response="Failed to generate action plan due to an error.", suggested_edits=[])
             self.dialog_history_manager.add_turn(history_entry, user_message, action_plan, actions, Decision.REJECT)
             return
         
         evaluation_timing = time.time() - eval_start
-        logging.debug(f"Evaluation completed in {evaluation_timing:.3f}s: {evaluation}")
+        logging.debug(f"Evaluation completed in {evaluation_timing:.3f}s: {evaluation.decision}")
 
         if evaluation.decision != Decision.APPLY:
             logging.info(f"Evaluation rejected the action plan")
@@ -294,7 +290,7 @@ class DialogManager:
             logging.debug(f"Processed embeddings and found similar sequences in {time.time() - embed_start:.3f}s")
 
         except Exception as e:
-            logging.error(f"Error getting relevant content embeddings: {e}")
+            logging.error(f"Error getting relevant content embeddings: {type(e).__name__}")
 
         return time.time() - embed_start
 
@@ -310,7 +306,6 @@ class DialogManager:
 
         history = history_entry.get_turns()
 
-        logger.debug(f"Current dialog history: {history}")
         # Find the edit in the history (in this case a function call)
         function_call_index = None
         turn_index = None
@@ -340,12 +335,11 @@ class DialogManager:
             delta = self._execute_function_calls(current_start, current_end, document_id,
                                                  function_call)  # type: ignore # Pass a list with a single function call
             function_call.status = "accepted"
-            logging.info(f"Function call [{function_call.id}] executed: {delta}")
+            logging.info(f"Function call [{function_call.id}] executed")
         else:
             function_call.status = "rejected"
             logging.info(f"Function call [{function_call.id}] rejected.")
 
-        logging.debug(f"Updated dialog history: {history}")
 
         # Update the dialog history
         self.dialog_history_manager.update_dialog_history(history_entry, history)
@@ -461,5 +455,4 @@ class DialogManager:
             return Delta()  # Return empty delta for unknown action
 
         updated_document = DocumentManager.apply_delta(document_id, delta)
-        logger.debug(f"Updated document content: {updated_document}")
         return delta

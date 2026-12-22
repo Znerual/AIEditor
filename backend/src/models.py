@@ -220,7 +220,6 @@ class DialogHistory(db.Model):
         """Retrieves the dialog messages as a list of DialogMessage objects."""
         messages = []
 
-        print(self.turns)
 
         for turn in self.turns:
             if "action_plan" in turn:
