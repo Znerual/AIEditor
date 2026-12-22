@@ -39,13 +39,13 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const register = useCallback(async (email, password, isAdmin) => {
+  const register = useCallback(async (email, password) => {
     try {
       
       const response = await fetch('http://localhost:5000/api/register', { // API endpoint for registration
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, isAdmin })
+        body: JSON.stringify({ email, password })
       });
       
       if (!response.ok) {

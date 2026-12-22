@@ -7,7 +7,6 @@ import Confetti from 'react-confetti';
 export const AuthForm  = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false); // State to toggle between login and register
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -20,7 +19,7 @@ export const AuthForm  = () => {
     setSuccess(false);
     try {
         if (isRegistering) {
-            const response = await register(email, password, isAdmin);
+            const response = await register(email, password);
             if (response && response.message !== 'User registered successfully') {
                 throw new Error(response.message || 'Registration failed');
             }
@@ -81,7 +80,6 @@ return (
                 <button type="button" onClick={() => setIsRegistering(!isRegistering)}>
                     {isRegistering ? 'Switch to Login' : 'Switch to Register'}
                 </button>
-                <button type="button" onClick={() => setIsAdmin(!isAdmin)}>{isAdmin ? 'Admin' : 'User'}</button>
             </div>
         </form>
     </div>

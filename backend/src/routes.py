@@ -46,8 +46,6 @@ def setup_routes(app, file_processor):
         data = request.get_json()
         email = data.get('email')
         password = data.get('password')
-        is_admin = data.get('isAdmin', False)
-
 
         if not email or not password:
             return jsonify({'message': 'Email and password are required'}), 400
@@ -57,7 +55,8 @@ def setup_routes(app, file_processor):
             return jsonify({'message': 'Email address already exists'}), 409  # 409 Conflict
         
         try:
-            new_user = User(email=email, is_admin=is_admin)
+            # Admin rights are never taken from the request, see create_admin.py
+            new_user = User(email=email, is_admin=False)
             new_user.set_password(password)  # Hash the password
             db.session.add(new_user)
             db.session.commit()
