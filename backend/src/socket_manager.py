@@ -32,7 +32,6 @@ class SocketManager:
     _autocomplete_manager: Optional[AutocompleteManager] = None
     _structure_manager: Optional[StructureManager] = None
     _executor: Optional[ThreadPoolExecutor] = None
-    current_content_selection = []
 
     def __new__(cls, *args, **kwargs):
         if cls._instance is None:
@@ -51,6 +50,8 @@ class SocketManager:
         self._structure_manager = StructureManager(llm_manager=self._llm_manager, debug=debug)
         self._executor = ThreadPoolExecutor(max_workers=5)
         self.active_users = {}
+        # (user_id, document_id) -> files and documents selected as context
+        self.content_selections = {}
         self._setup_handlers()
 
 
@@ -298,10 +299,11 @@ class SocketManager:
             print(data)
             if not self._require_access(user_id, session.get('document_id'), message='No rights to upload content'):
                 return
-            self.current_content_selection = DocumentManager.filter_accessible_content(user_id, data)
-            self._autocomplete_manager.on_user_content_change(user_id, self.current_content_selection)
+            selection = DocumentManager.filter_accessible_content(user_id, data)
+            self.content_selections[(user_id, session['document_id'])] = selection
+            self._autocomplete_manager.on_user_content_change(user_id, selection)
 
-            self.emit_event(WebSocketEvent('server_content_changes', self.current_content_selection), room=session['document_id'], include_self=False)
+            self.emit_event(WebSocketEvent('server_content_changes', selection), room=session['document_id'], include_self=False)
 
         @self._socketio.on('client_structure_uploaded')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -409,7 +411,8 @@ class SocketManager:
 
             #def stream_response(user_id, msg, document_id, current_content_selection, emit_event):
             for response_data in self._dialog_manager.get_response_stream(user_id, msg['text'], document_id,
-                    DocumentManager.filter_accessible_content(user_id, self.current_content_selection)):
+                    DocumentManager.filter_accessible_content(
+                        user_id, self.content_selections.get((user_id, document_id)))):
                 
                 # convert to serializable format
                 if isinstance(response_data, IntermediaryResult):

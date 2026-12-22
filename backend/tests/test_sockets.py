@@ -197,3 +197,34 @@ def test_foreign_content_cannot_be_used_as_context(server, app, connect, two_use
 
     assert stored_selections == [[own]]
     assert chat_selections == [[own]]
+
+
+def test_content_selection_is_not_shared_between_users(server, app, connect, two_users, monkeypatch):
+    alice, mallory, alice_document, mallory_document = two_users
+    alice_file = add_file(app, alice, "alice.txt", "alice only")
+    mallory_file = add_file(app, mallory, "mallory.txt", "mallory only")
+    manager = server.socket_manager
+    chats = []
+    monkeypatch.setattr(manager._autocomplete_manager, "on_user_content_change", lambda *args: None)
+    monkeypatch.setattr(manager._dialog_manager, "get_response_stream",
+                        lambda user_id, text, document_id, selection: chats.append(selection) or iter(()))
+    first, second = connect(alice), connect(mallory)
+    open_document(first, alice_document)
+    open_document(second, mallory_document)
+    alice_selection = [{"file_id": alice_file, "content_type": "file_content"}]
+    mallory_selection = [{"file_id": mallory_file, "content_type": "file_content"}]
+
+    first.emit("client_content_changes", alice_selection)
+    second.emit("client_content_changes", mallory_selection)
+    first.emit("client_chat", {"text": "hi"})
+    second.emit("client_chat", {"text": "hi"})
+
+    assert chats == [alice_selection, mallory_selection]
+
+
+def test_autocomplete_cache_is_not_reused_across_documents(server):
+    autocomplete = server.socket_manager._autocomplete_manager
+    autocomplete.last_search_cache.clear()
+    autocomplete.get_suggestions(user_id="1", content="abc", cursor_position=1)
+    autocomplete.get_suggestions(user_id="2", content="abc", cursor_position=1)
+    assert set(autocomplete.last_search_cache) == {"1", "2"}
