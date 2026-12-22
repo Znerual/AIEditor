@@ -309,21 +309,22 @@ def setup_routes(app, file_processor):
             unique_documents = list({doc.id: doc for doc in all_accessible_documents}.values())
 
             logger.debug(f"Getting embeddings for user: {user_id}")
-            user_embeddings = [EmbeddingManager.get_embeddings(doc) for doc in unique_documents]
-            logger.debug(f"Found {len(user_embeddings)} embeddings for user")
+            documents_by_embedding = {}
+            for doc in unique_documents:
+                try:
+                    documents_by_embedding[EmbeddingManager.get_embeddings(doc)] = doc
+                except ValueError:
+                    pass  # an empty document cannot match
+            logger.debug(f"Found {len(documents_by_embedding)} embeddings for user")
 
             # Use the embedding manager to find similar documents
             similar_file_embeddings = EmbeddingManager.find_similar_files(
                 search_term,
-                embedding_ids=user_embeddings,
+                embedding_ids=list(documents_by_embedding),
                 limit=10
             )
             logger.debug(f"Found {len(similar_file_embeddings)} similar documents")
-            # Extract the document IDs from the similar file embeddings
-            similar_document_ids = {embedding.document_id for embedding in similar_file_embeddings if embedding.document_id}
-
-            # Fetch the actual documents using the IDs
-            similar_documents = Document.query.filter(Document.id.in_(similar_document_ids)).all()
+            similar_documents = [documents_by_embedding[embedding_id] for embedding_id in similar_file_embeddings]
 
             documents_data = []
             for document in similar_documents:

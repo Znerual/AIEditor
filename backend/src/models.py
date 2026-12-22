@@ -54,7 +54,8 @@ class Document(db.Model):
     user = db.relationship('User', backref=db.backref('documents', lazy=True))
     read_access_entries = db.relationship('DocumentReadAccess', back_populates='document', lazy='dynamic')
     edit_access_entries = db.relationship('DocumentEditAccess', back_populates='document', lazy='dynamic')
-    file_embedding = db.relationship('FileEmbedding', backref=db.backref('document', lazy=True))
+    file_embedding = db.relationship('FileEmbedding', backref=db.backref('document', lazy=True),
+                                     uselist=False, cascade='all, delete-orphan')
     thumbnail = db.relationship("Thumbnail", 
                               uselist=False,  # one-to-one
                               back_populates="document", 

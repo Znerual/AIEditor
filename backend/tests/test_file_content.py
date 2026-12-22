@@ -68,7 +68,7 @@ def test_same_user_cannot_overwrite_a_name(client, two):
 def test_embeddings_of_identical_text_stay_with_both_files(app, client, two, monkeypatch):
     from embedding_manager import EmbeddingManager
     monkeypatch.setattr(EmbeddingManager, "_get_single_embedding",
-                        staticmethod(lambda pair, debug=True: ([0.1] * 768, pair[1])))
+                        staticmethod(lambda sequence: [0.1] * 768))
     first = upload(client, two[0], "a.txt", b"One sentence of shared text.")
     second = upload(client, two[1], "b.md", b"One sentence of shared text.\n")
 

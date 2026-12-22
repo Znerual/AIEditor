@@ -272,7 +272,12 @@ class DialogManager:
             doc_ids = [item['file_id'] for item in current_content_selection if item['content_type'] == 'document']
             entries = FileContent.query.filter(FileContent.id.in_(file_ids)).all() + Document.query.filter(
                 Document.id.in_(doc_ids)).all()
-            file_embeddings_ids = [self._embedding_manager.get_embeddings(entry) for entry in entries]
+            file_embeddings_ids = []
+            for entry in entries:
+                try:
+                    file_embeddings_ids.append(self._embedding_manager.get_embeddings(entry))
+                except ValueError:
+                    logging.info("Skipping a selected entry without text")
 
             if file_embeddings_ids:
                 similar_sequences = self._embedding_manager._find_similar_sequences(
