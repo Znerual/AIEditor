@@ -1,2 +1,9 @@
 backend/src/__pycache__/
 backend/venv_server/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.log
+backend/db/
+flattened_project.txt

@@ -44,6 +44,8 @@ def create_app():
     logger.info("Initializing FlaskApp...")
     app = Flask(__name__)
     app.config.from_object(Config)
+    if not app.config['SQLALCHEMY_DATABASE_URI']:
+        raise RuntimeError("EDDY_DATABASE_URL is not set, see backend/.env.example")
 
     # Initialize database
     db.init_app(app)
@@ -59,7 +61,7 @@ def create_app():
             "origins": Config.CORS_ORIGINS,
             "supports_credentials": True,
             "allow_headers": ["Content-Type", "Authorization"],
-            "methods": ["GET", "POST", "OPTIONS"]
+            "methods": ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
         }
     })
 

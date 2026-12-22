@@ -1065,10 +1065,3 @@ def setup_routes(app, file_processor):
     def test_endpoint():
         logger.debug("Test endpoint requested.")
         return jsonify({"message": "API is working"})
-
-    app.after_request
-    def after_request(response):
-        response.headers.add('Access-Control-Allow-Credentials', 'true')
-        response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization')
-        response.headers.add('Access-Control-Allow-Methods', 'GET,PUT,POST,DELETE,OPTIONS')
-        return response
