@@ -1,7 +1,7 @@
 # src/socket_manager.py
 from multiprocessing import Value
 from os import access
-from flask import session
+from flask import request, session
 from flask_socketio import SocketIO, join_room, leave_room
 from typing import Optional
 from events import WebSocketEvent
@@ -97,6 +97,9 @@ class SocketManager:
                     if not self.active_users[document_id]:
                         del self.active_users[document_id]
 
+                if not DocumentManager.get_access_rights(user_id, document_id):
+                    return
+
                 # Leave the room
                 leave_room(document_id)
 
@@ -124,29 +127,16 @@ class SocketManager:
                     print(data)
                     raise ValueError("Missing documentId field in handle_get_document")
                 
-                document = Document.query.get_or_404(document_id)
-                
-                # get the access rights for the file
-                access_rights = None
-                if int(user_id) == int(document.user_id):
-                    access_rights = 'owner'
-                else:
-                    edit_access_users = User.query.join(DocumentEditAccess, DocumentEditAccess.user_id == User.id).filter(DocumentEditAccess.document_id == document.id, DocumentEditAccess.user_id == user_id).first()
-                    if edit_access_users:
-                        access_rights ='edit'
-                    else:
-                        read_access_users = User.query.join(DocumentReadAccess, DocumentReadAccess.user_id == User.id).filter(DocumentReadAccess.document_id == document.id, DocumentReadAccess.user_id == user_id).first()
-                        if read_access_users:
-                            access_rights = 'read'
-                        
-                
+                access_rights = DocumentManager.get_access_rights(user_id, document_id)
+
                 if not access_rights:
                     print(f"WARNING! Client {user_id} tries to get unauthorized access to document {document_id}.")
                     return
                 
+                document = db.session.get(Document, document_id)
+
                 # Store the document ID in the session for this client
                 session['document_id'] = document_id
-                session['access_rights'] = access_rights
 
 
                 # Join the room specific to the document ID
@@ -185,7 +175,7 @@ class SocketManager:
                 
             except Exception as e:
                 print(f"Error getting document: {str(e)}")
-                self._socketio.emit('error', {'message': str(e)})
+                self.emit_event(WebSocketEvent('error', {'message': str(e)}))
         
         @self._socketio.on('client_text_change')
         @Auth.socket_auth_required(emit_event=self.emit_event)
@@ -196,8 +186,7 @@ class SocketManager:
                 if not all([document_id, delta]):
                     raise ValueError("Missing required fields documentId or delta in handle_text_change")
                 
-                if not session['access_rights'] in ["owner", "edit"]:
-                    self.emit_event(WebSocketEvent('error', {'message' : 'No rights to edit document'}))
+                if not self._require_access(user_id, document_id):
                     return
                 
                 #print("Text change data: " ,data)
@@ -226,8 +215,7 @@ class SocketManager:
                 if not all([document_id, request_id]):
                     raise ValueError("Missing required fields documentId and requestId in handle_text_change")
                 
-                if not session['access_rights'] in ["owner", "edit"]:
-                    self.emit_event(WebSocketEvent('error', {'message' : 'No rights to edit document'}))
+                if not self._require_access(user_id, document_id):
                     return
                 
                 document = Document.query.get(document_id)
@@ -283,8 +271,7 @@ class SocketManager:
                 if not all([document_id, title]):
                     raise ValueError("Missing required fields documentId and title in handle_title_change")
                 
-                if not session['access_rights'] in ["owner", "edit"]:
-                    self.emit_event(WebSocketEvent('error', {'message' : 'No rights to edit document'}))
+                if not self._require_access(user_id, document_id):
                     return
                 
                 document = Document.query.get(document_id)
@@ -309,19 +296,17 @@ class SocketManager:
         def handle_client_content_changes(user_id, data):
             print("Content uploaded or selection changed")
             print(data)
-            if not session['access_rights'] in ["owner", "edit"]:
-                self.emit_event(WebSocketEvent('error', {'message' : 'No rights to upload content'}))
+            if not self._require_access(user_id, session.get('document_id'), message='No rights to upload content'):
                 return
-            self.current_content_selection = [item for item in data if 'file_id' in item and 'content_type' in item]  
+            self.current_content_selection = DocumentManager.filter_accessible_content(user_id, data)
             self._autocomplete_manager.on_user_content_change(user_id, self.current_content_selection)
 
-            self.emit_event(WebSocketEvent('server_content_changes', data), room=session['document_id'], include_self=False)
+            self.emit_event(WebSocketEvent('server_content_changes', self.current_content_selection), room=session['document_id'], include_self=False)
 
         @self._socketio.on('client_structure_uploaded')
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_client_structure_uploaded(user_id, data):
-            if not session['access_rights'] in ["owner", "edit"]:
-                self.emit_event(WebSocketEvent('error', {'message' : 'No rights to change structure'}))
+            if not self._require_access(user_id, session.get('document_id'), message='No rights to change structure'):
                 return
             print("Structure uploaded")
             if not data:
@@ -335,10 +320,10 @@ class SocketManager:
                 structure_text = data["text_extracted"]
             elif data["content_type"] == 'document':
                 document_id = data["file_id"]
-                document = Document.query.get(document_id)
-                if not document:
-                    self.emit_event(WebSocketEvent('server_error', {'message': 'Document not found'}))
+                if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
+                                            message='No access to the source document'):
                     return
+                document = db.session.get(Document, document_id)
 
                 structure_text = DocumentManager.get_document_text(document)
             
@@ -379,8 +364,7 @@ class SocketManager:
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_client_structure_accepted(user_id, data):
 
-            if not session['access_rights'] in ["owner", "edit"]:
-                self.emit_event(WebSocketEvent('error', {'message' : 'No rights to edit document'}))
+            if not self._require_access(user_id, session.get('document_id')):
                 return
             
             print("Structure removed")
@@ -419,9 +403,13 @@ class SocketManager:
         @Auth.socket_auth_required(emit_event=self.emit_event)
         def handle_chat_event(user_id, msg):
             document_id = session.get('document_id')
+            if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
+                                        message='No access to this document'):
+                return
 
             #def stream_response(user_id, msg, document_id, current_content_selection, emit_event):
-            for response_data in self._dialog_manager.get_response_stream(user_id, msg['text'], document_id, self.current_content_selection):
+            for response_data in self._dialog_manager.get_response_stream(user_id, msg['text'], document_id,
+                    DocumentManager.filter_accessible_content(user_id, self.current_content_selection)):
                 
                 # convert to serializable format
                 if isinstance(response_data, IntermediaryResult):
@@ -456,7 +444,7 @@ class SocketManager:
                         "timing_info" : response_data.timing_info
                     }
 
-                    if not session['access_rights'] in ["owner", "edit"]:
+                    if DocumentManager.get_access_rights(user_id, document_id) not in ("owner", "edit"):
                         response_dict["suggested_edits"] = []
                   
                     logger.info(f"Final Response data: {response_dict}")
@@ -480,14 +468,16 @@ class SocketManager:
             start = data.get("start")
             end = data.get("end")
 
+            if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
+                                        message='No access to this document'):
+                return
+
             if not accepted:
                 logger.info(f"User {user_id} rejected edit with id {edit_id}")
                 delta = self._dialog_manager.apply_edit(user_id, document_id, edit_id, start, end, accepted)
                 return
             
-            if not session['access_rights'] in ["owner", "edit"]:
-                logger.warning(f"User {user_id} tried to apply edit without access rights")
-                self.emit_event(WebSocketEvent('error', {'message' : 'No rights to edit document'}))
+            if not self._require_access(user_id, document_id):
                 return
 
             if document_id is None or edit_id is None or accepted is None:
@@ -527,10 +517,22 @@ class SocketManager:
             self.emit_event(WebSocketEvent("server_deleted_chat_history", {"document_id": document_id}))
 
 
+    def _require_access(self, user_id, document_id, allowed=("owner", "edit"), message='No rights to edit document'):
+        """Checks the rights on exactly this document, at the time of the event."""
+        if DocumentManager.get_access_rights(user_id, document_id) in allowed:
+            return True
+        logger.warning(f"User {user_id} was refused access to document {document_id}")
+        self.emit_event(WebSocketEvent('error', {'message': message}))
+        return False
+
     def emit_event(self, event: WebSocketEvent, **kwargs):
+        """Sends to the given room, or to the client that sent the current event only."""
         if self._socketio is None:
             raise RuntimeError("SocketIO not initialized")
         
+        if not kwargs.get('room') and not kwargs.get('to'):
+            kwargs['to'] = request.sid
+
         try:
             self._socketio.emit(event.name, event.data, **kwargs)
             if Config.SHOW_EMIT_SUCCESS:

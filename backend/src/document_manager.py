@@ -1,9 +1,41 @@
 # src/document_manager.py
-from models import db, Document, User
+from models import db, Document, DocumentEditAccess, DocumentReadAccess, FileContent, User
 from typing import Optional, Union
 from utils import delta_to_html, delta_to_string
 
 class DocumentManager:
+    @staticmethod
+    def get_access_rights(user_id, document_id) -> Optional[str]:
+        """Returns 'owner', 'edit', 'read' or None, as currently stored in the database."""
+        document = db.session.get(Document, str(document_id)) if document_id else None
+        if not document:
+            return None
+        if int(document.user_id) == int(user_id):
+            return 'owner'
+        if DocumentEditAccess.query.filter_by(document_id=document.id, user_id=int(user_id)).first():
+            return 'edit'
+        if DocumentReadAccess.query.filter_by(document_id=document.id, user_id=int(user_id)).first():
+            return 'read'
+        return None
+
+    @staticmethod
+    def filter_accessible_content(user_id, selection) -> list:
+        """Keeps only the selected files and documents this user may read."""
+        accessible = []
+        for item in selection or []:
+            if not isinstance(item, dict) or 'file_id' not in item:
+                continue
+            if item.get('content_type') == 'file_content':
+                allowed = isinstance(item['file_id'], int) and FileContent.query.filter_by(
+                    id=item['file_id'], user_id=int(user_id)).first() is not None
+            elif item.get('content_type') == 'document':
+                allowed = DocumentManager.get_access_rights(user_id, item['file_id']) is not None
+            else:
+                allowed = False
+            if allowed:
+                accessible.append(item)
+        return accessible
+
     @staticmethod
     def create_document(user_id: str, document_id: str) -> Document:
         
