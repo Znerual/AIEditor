@@ -50,6 +50,8 @@ class SocketManager:
         self._structure_manager = StructureManager(llm_manager=self._llm_manager, debug=debug)
         self._executor = ThreadPoolExecutor(max_workers=5)
         self.active_users = {}
+        # socket id -> user id of every client that opened a document
+        self.socket_users = {}
         # (user_id, document_id) -> files and documents selected as context
         self.content_selections = {}
         self._setup_handlers()
@@ -67,6 +69,8 @@ class SocketManager:
         @self._socketio.on('disconnect')
         def handle_disconnect():
             try:
+                self.socket_users.pop(request.sid, None)
+
                 # Client is disconnecting, leave the document room
                 document_id = session.get('document_id')
                 if document_id:
@@ -98,6 +102,9 @@ class SocketManager:
                         del self.active_users[document_id]
 
                 if not DocumentManager.get_access_rights(user_id, document_id):
+                    # Leaving needs no rights, announcing it does
+                    if document_id:
+                        leave_room(document_id)
                     return
 
                 # Leave the room
@@ -139,6 +146,7 @@ class SocketManager:
 
 
                 # Join the room specific to the document ID
+                self.socket_users[request.sid] = int(user_id)
                 join_room(document_id)
                 # Add user to active users list
                 if document_id not in self.active_users:
@@ -410,6 +418,11 @@ class SocketManager:
             for response_data in self._dialog_manager.get_response_stream(user_id, msg['text'], document_id,
                     DocumentManager.filter_accessible_content(
                         user_id, self.content_selections.get((user_id, document_id)))):
+
+                # An answer takes a while and quotes the document, so check again before sending
+                if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
+                                            message='No access to this document'):
+                    return
                 
                 # convert to serializable format
                 if isinstance(response_data, IntermediaryResult):
@@ -506,6 +519,10 @@ class SocketManager:
             if not document_id:
                 self.emit_event(WebSocketEvent("server_error", {"message": "Missing document_id in handle_client_delete_chat_history"}))
                 return
+
+            if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
+                                        message='No access to this document'):
+                return
             
             history_entry = DialogHistory.query.filter_by(document_id=document_id, user_id=user_id).first()
             if not history_entry:
@@ -525,6 +542,22 @@ class SocketManager:
         self.emit_event(WebSocketEvent('error', {'message': message}))
         return False
 
+    def _remove_revoked_members(self, document_id):
+        """Takes every client out of a document room whose user may no longer read the document.
+
+        Runs before anything is sent to the room, so it holds however the access was removed.
+        """
+        server = self._socketio.server
+        rights = {}
+        for sid, _ in list(server.manager.get_participants('/', document_id)):
+            user_id = self.socket_users.get(sid)
+            if user_id not in rights:
+                rights[user_id] = user_id is not None and DocumentManager.get_access_rights(user_id, document_id)
+            if not rights[user_id]:
+                logger.info(f"Removing a client of user {user_id} from document {document_id}")
+                server.leave_room(sid, document_id, namespace='/')
+                self.active_users.get(document_id, set()).discard(str(user_id))
+
     def emit_event(self, event: WebSocketEvent, **kwargs):
         """Sends to the given room, or to the client that sent the current event only."""
         if self._socketio is None:
@@ -534,6 +567,8 @@ class SocketManager:
             kwargs['to'] = request.sid
 
         try:
+            if kwargs.get('room'):
+                self._remove_revoked_members(kwargs['room'])
             self._socketio.emit(event.name, event.data, **kwargs)
             if Config.SHOW_EMIT_SUCCESS:
                 logger.debug(f"Emitted event '{event.name}' with kwargs {kwargs}")
