@@ -1,0 +1,26 @@
+# Everything the tests import. textract is left out on purpose: it is imported lazily
+# and needs system packages.
+anthropic
+beautifulsoup4
+cssutils
+flask
+flask-cors
+flask-migrate
+flask-socketio
+flask-sqlalchemy
+fuzzywuzzy
+google-generativeai
+lxml
+numpy
+pgvector
+pillow
+psycopg2-binary
+pydantic
+pyjwt
+pytest
+python-levenshtein
+quill-delta
+requests
+urllib3
+# SQLAlchemy 2.1 maps postgresql:// to psycopg 3; this project uses psycopg2.
+sqlalchemy<2.1

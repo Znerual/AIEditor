@@ -21,3 +21,5 @@ anthropic
 pydantic
 python-Levenshtein
 Flask-Migrate
+# SQLAlchemy 2.1 maps postgresql:// to psycopg 3; this project uses psycopg2.
+sqlalchemy<2.1
