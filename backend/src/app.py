@@ -4,6 +4,7 @@ from flask import Flask
 from flask_cors import CORS
 from flask_socketio import SocketIO
 from flask_migrate import Migrate
+from werkzeug.middleware.proxy_fix import ProxyFix
 from models import db
 from config import Config
 from auth import Auth
@@ -49,6 +50,10 @@ def create_app():
         raise RuntimeError("EDDY_DATABASE_URL is not set, see backend/.env.example")
 
     Auth.require_secret()
+
+    # Rate limits count per client address; X-Forwarded-For only counts behind a configured proxy
+    if Config.TRUSTED_PROXIES:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=Config.TRUSTED_PROXIES, x_proto=0)
 
     # Initialize database
     db.init_app(app)

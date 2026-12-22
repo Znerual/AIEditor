@@ -128,6 +128,19 @@ The backend is configured through environment variables. `backend/.env.example` 
 | `GEMINI_API_KEY` | Gemini API key |
 | `EDDY_CORS_ORIGINS` | optional, comma separated origins of the frontend; default `http://localhost:3000,http://127.0.0.1:3000`; `*` is refused |
 | `EDDY_HOST` | optional, address the development server (`python app.py`) listens on; default `127.0.0.1`. Set `0.0.0.0` to reach it from other machines or from outside a container |
+| `EDDY_TRUSTED_PROXIES` | optional, number of reverse proxies in front of the server whose `X-Forwarded-For` is trusted; default `0`, the header is ignored |
+
+#### Rate limits
+
+| Limit | Default | Counted per | Applies to | Variable |
+| --- | --- | --- | --- | --- |
+| login | 10/minute | client address | `/api/login` | `EDDY_RATE_LIMIT_LOGIN` |
+| register | 5/minute | client address | `/api/register` | `EDDY_RATE_LIMIT_REGISTER` |
+| llm | 20/minute | user | chat, structure upload, content selection | `EDDY_RATE_LIMIT_LLM` |
+| suggestions | 60/minute | user | autocompletion and title generation | `EDDY_RATE_LIMIT_SUGGESTIONS` |
+| search | 60/minute | user | embedding search of documents | `EDDY_RATE_LIMIT_SEARCH` |
+
+`EDDY_RATE_LIMIT_ENABLED=false` switches all limits off. One chat message counts once, although it can cause several model calls. Refused HTTP requests get status 429 with `Retry-After`. The counters are kept in memory: each server process counts on its own and a restart resets them. Behind a reverse proxy set `EDDY_TRUSTED_PROXIES`, otherwise all clients share the address limits.
 
 The frontend reads `REACT_APP_DEBUG` (see `frontend/.env.example`).
 

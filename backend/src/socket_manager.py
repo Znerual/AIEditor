@@ -11,6 +11,7 @@ from dialog_manager import DialogManager
 from structure_manager import StructureManager
 from llm_manager import LLMManager
 from auth import Auth
+import ratelimit
 from functools import partial
 from models import User, Document, DocumentEditAccess,DocumentReadAccess, DialogHistory
 from concurrent.futures import ThreadPoolExecutor
@@ -224,6 +225,10 @@ class SocketManager:
                 
                 if not self._require_access(user_id, document_id):
                     return
+
+                # Suggestions come unasked while typing, so they are dropped without a message
+                if not ratelimit.allow('suggestions', user_id):
+                    return
                 
                 document = Document.query.get(document_id)
                 if not document:
@@ -306,7 +311,13 @@ class SocketManager:
                 return
             selection = DocumentManager.filter_accessible_content(user_id, data)
             self.content_selections[(user_id, session['document_id'])] = selection
-            self._autocomplete_manager.on_user_content_change(user_id, selection)
+            embedded = selection
+            if selection and not self._allow_model_call(user_id):
+                # Apply removals only; newly selected content would be embedded
+                known = {(item['file_id'], item['content_type']) for item in
+                         self._autocomplete_manager.user_content_file_selection.get(user_id, [])}
+                embedded = [item for item in selection if (item['file_id'], item['content_type']) in known]
+            self._autocomplete_manager.on_user_content_change(user_id, embedded)
 
             self.emit_event(WebSocketEvent('server_content_changes', selection), room=session['document_id'], include_self=False)
 
@@ -338,6 +349,9 @@ class SocketManager:
                 self.emit_event(WebSocketEvent('server_error', {'message': 'Missing text_extracted'}))
                 return
 
+
+            if not self._allow_model_call(user_id):
+                return
 
             # Extract structure from the uploaded text
             extracted_structure = self._structure_manager.extract_structure(structure_text)
@@ -412,6 +426,8 @@ class SocketManager:
             document_id = session.get('document_id')
             if not self._require_access(user_id, document_id, allowed=("owner", "edit", "read"),
                                         message='No access to this document'):
+                return
+            if not self._allow_model_call(user_id):
                 return
 
             #def stream_response(user_id, msg, document_id, current_content_selection, emit_event):
@@ -533,6 +549,12 @@ class SocketManager:
             db.session.commit()
             self.emit_event(WebSocketEvent("server_deleted_chat_history", {"document_id": document_id}))
 
+
+    def _allow_model_call(self, user_id):
+        if ratelimit.allow('llm', user_id):
+            return True
+        self.emit_event(WebSocketEvent('server_error', {'message': ratelimit.MESSAGE}))
+        return False
 
     def _require_access(self, user_id, document_id, allowed=("owner", "edit"), message='No rights to edit document'):
         """Checks the rights on exactly this document, at the time of the event."""

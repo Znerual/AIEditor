@@ -62,6 +62,7 @@ os.environ["EDDY_DATABASE_URL"] = DATABASE_URL
 os.environ["EDDY_SECRET_KEY"] = secrets.token_hex(32)
 os.environ.pop("GEMINI_API_KEY", None)
 os.environ.pop("EDDY_CORS_ORIGINS", None)
+os.environ["EDDY_RATE_LIMIT_ENABLED"] = "false"  # test_ratelimit.py switches them on
 
 
 class FakeLLM:

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from embedding_manager import EmbeddingManager
 from document_manager import DocumentManager
 import deletion
+import ratelimit
 from flask import jsonify, request, send_file
 from datetime import datetime
 from delta import Delta
@@ -26,6 +27,7 @@ PANDOC_TIMEOUT_SECONDS = 60
 
 def setup_routes(app, file_processor):
     @app.route('/api/login', methods=['POST'])
+    @ratelimit.limit_by_address('login')
     def login():
         logger.info("Login attempt started.")
         data = request.get_json()
@@ -45,6 +47,7 @@ def setup_routes(app, file_processor):
         return jsonify({'error': 'Invalid credentials'}), 401
 
     @app.route('/api/register', methods=['POST'])
+    @ratelimit.limit_by_address('register')
     def register():
         logger.info("User registration started.")
         data = request.get_json()
@@ -279,6 +282,7 @@ def setup_routes(app, file_processor):
 
     @app.route('/api/user/search_documents', methods=['GET'])
     @Auth.rest_auth_required
+    @ratelimit.limit_by_user('search')
     def search_documents(user_id):
         search_term = request.args.get('search_term')
         logger.info(f"Searching documents for user: {user_id}")
