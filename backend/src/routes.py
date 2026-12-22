@@ -515,7 +515,7 @@ def setup_routes(app, file_processor):
             content_hash = hashlib.sha256(content).hexdigest()
             
             # Check if the website already exists in the database
-            existing_website = FileContent.query.filter_by(content_hash=content_hash).first()
+            existing_website = FileContent.query.filter_by(user_id=user_id, content_hash=content_hash).first()
             if existing_website:
                 logger.info("Website content already exists")
                 return jsonify({
@@ -579,6 +579,9 @@ def setup_routes(app, file_processor):
         except FetchError as e:
             logger.warning(f"Website fetch refused or failed for user {user_id}: {e}")
             return jsonify({'error': 'Failed to fetch website', 'message': str(e)}), 400
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({'error': 'An earlier version of this website already exists'}), 409
         except Exception as e:
             db.session.rollback()
             logger.error(f"An error occurred during website text extraction: {type(e).__name__}")
@@ -625,7 +628,7 @@ def setup_routes(app, file_processor):
                     content_hash = hashlib.sha256(content).hexdigest()
                     
                     # Check if file already exists
-                    existing_file = FileContent.query.filter_by(content_hash=content_hash).first()
+                    existing_file = FileContent.query.filter_by(user_id=user_id, content_hash=content_hash).first()
                     if existing_file:
                         logger.debug(f"File already exists: {filename}")
                         results.append({
@@ -672,6 +675,13 @@ def setup_routes(app, file_processor):
                         'content_type': 'file_content',
                     })
                     
+                except IntegrityError:
+                    db.session.rollback()
+                    results.append({
+                        'filename': file.filename,
+                        'error': 'A file with this name already exists',
+                        'success': False
+                    })
                 except Exception as e:
                     db.session.rollback()
                     # Database errors contain the file content, so only the type is logged and returned

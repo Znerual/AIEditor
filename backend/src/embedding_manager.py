@@ -206,7 +206,13 @@ class EmbeddingManager:
             existing_sequence = SequenceEmbedding.query.filter_by(sequence_hash=slice_hash).first()
             if existing_sequence:
                 logging.info(f"Existing sequence found for hash: {slice_hash}")
-                total_sequences.append(existing_sequence)
+                # Copy the vector; assigning the row itself would take it away from the other file
+                total_sequences.append(SequenceEmbedding(
+                    sequence_hash=slice_hash,
+                    sequence_text=existing_sequence.sequence_text,
+                    embedding=existing_sequence.embedding,
+                    file=new_file_embedding
+                ))
             else:
                 logging.info(f"No existing sequence found for hash: {slice_hash}, adding to list for embedding generation")
                 missing_sequences_with_hashes.append((content_slice, slice_hash))

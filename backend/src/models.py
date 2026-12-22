@@ -116,14 +116,19 @@ class User(db.Model):
     
 class FileContent(db.Model):
     __tablename__ = 'file_contents'
+    # Unique per user, so that users cannot collide with or see each other's files
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'filepath', name='uq_file_contents_user_filepath'),
+        db.UniqueConstraint('user_id', 'content_hash', name='uq_file_contents_user_content_hash'),
+    )
     
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    filepath = db.Column(db.String, unique=True, index=True)
+    filepath = db.Column(db.String, index=True)
     text_content = db.Column(db.Text, nullable=True)
-    text_content_hash = db.Column(db.String(256), unique=True)
+    text_content_hash = db.Column(db.String(256))
     content = db.Column(db.LargeBinary, nullable=False)
-    content_hash = db.Column(db.String(256), unique=True)
+    content_hash = db.Column(db.String(256))
     size = db.Column(db.Integer, nullable=False)
     file_type = db.Column(db.String(256), nullable=True)
     last_modified = db.Column(db.DateTime, default=datetime.now(timezone.utc), nullable=True)
@@ -151,7 +156,7 @@ class SequenceEmbedding(db.Model):
 
     id = db.Column(db.Integer, primary_key=True, index=True, unique=True)
     file_id = db.Column(db.Integer, db.ForeignKey("file_embeddings.id"))  # Relation to FileEmbedding
-    sequence_hash = db.Column(db.String(256), unique=True)
+    sequence_hash = db.Column(db.String(256), index=True)  # not unique: one row per embedding and text
     sequence_text = db.Column(db.Text)
     embedding = db.Column(Vector(768))  # Store individual embeddings
 
