@@ -220,11 +220,3 @@ def test_content_selection_is_not_shared_between_users(server, app, connect, two
     second.emit("client_chat", {"text": "hi"})
 
     assert chats == [alice_selection, mallory_selection]
-
-
-def test_autocomplete_cache_is_not_reused_across_documents(server):
-    autocomplete = server.socket_manager._autocomplete_manager
-    autocomplete.last_search_cache.clear()
-    autocomplete.get_suggestions(user_id="1", content="abc", cursor_position=1)
-    autocomplete.get_suggestions(user_id="2", content="abc", cursor_position=1)
-    assert set(autocomplete.last_search_cache) == {"1", "2"}

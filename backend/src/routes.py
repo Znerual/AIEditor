@@ -174,6 +174,9 @@ def setup_routes(app, file_processor):
             return jsonify({'message': 'Missing image data'}), 400
         
         document = Document.query.get_or_404(document_id)
+        if DocumentManager.get_access_rights(user_id, document.id) not in ('owner', 'edit'):
+            logger.warning(f"Access denied for user: {user_id} to create a thumbnail for: {document.id}")
+            return jsonify({'message': 'Access denied'}), 403
 
         try:
 
@@ -231,11 +234,8 @@ def setup_routes(app, file_processor):
 
         # Check if the user has access to the associated document or is an admin
         if thumbnail.document:
-            if thumbnail.document.user_id != user_id:
-                auth_header = request.headers.get('Authorization')
-                token = auth_header.split(" ")[1]
-                payload, error = Auth.decode_token(token)
-                if error or not payload.get('is_admin', False): # type: ignore
+            if int(thumbnail.document.user_id) != int(user_id):
+                if not User.query.get_or_404(int(user_id)).is_admin:
                     logger.warning(f"Access denied for user: {user_id} to delete thumbnail: {thumbnail_id}")
                     return jsonify({'message': 'Access denied'}), 403
 
@@ -439,6 +439,10 @@ def setup_routes(app, file_processor):
         if not document:
             logger.warning("Collaborator retrieval failed: Document not found.")
             return jsonify({'message': 'Document not found'}), 404
+
+        if not DocumentManager.get_access_rights(user_id, document_id):
+            logger.warning(f"Access denied for user: {user_id} to collaborators of: {document_id}")
+            return jsonify({'message': 'Access denied'}), 403
         
         logger.info(f"Owner retrieved successfully for document: {document_id} for user: {user_id}")
         return jsonify({
