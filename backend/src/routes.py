@@ -10,12 +10,12 @@ from flask import jsonify, request, send_file
 from datetime import datetime
 from delta import Delta
 from config import Config
+from safe_fetch import FetchError, fetch
 
 import logging
 import hashlib
 import subprocess
 import uuid
-import requests
 import io
 import os
 logger = logging.getLogger('eddy_logger')
@@ -473,54 +473,53 @@ def setup_routes(app, file_processor):
 
     @app.route('/api/fetch-website', methods=['GET'])
     @Auth.rest_auth_required
-    def fetch_website():
+    def fetch_website(user_id):
         url = request.args.get('url')
-        logger.info(f"Fetching website: {url}")
+        logger.info(f"Fetching a website for user: {user_id}")
 
         if not url:
             logger.warning("Website fetch failed: Missing URL parameter.")
             return jsonify({'error': 'Missing URL parameter'}), 400
 
-        
         try:
-            response = requests.get(url)
-            response.raise_for_status()  # Raise an exception for bad status codes (4xx or 5xx)
+            page = fetch(url)
+        except FetchError as e:
+            logger.warning(f"Website fetch refused or failed for user {user_id}: {e}")
+            return jsonify({'error': 'Failed to fetch website', 'message': str(e)}), 400
 
-            # You might want to adjust the headers depending on what you're sending back
-            logger.info(f"Website fetched successfully: {url}")
-            return response.content, response.status_code, {'Content-Type': response.headers['Content-Type']}
+        # Third party content must not run with the origin of this API
+        return page.content, page.status, {
+            'Content-Type': page.content_type,
+            'Content-Security-Policy': 'sandbox',
+            'X-Content-Type-Options': 'nosniff',
+        }
 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Error fetching website: {e}")
-            return jsonify({'error': 'Failed to fetch website', 'message': str(e)}), 500
-        
     @app.route('/api/extract_text_website', methods=['POST'])
     @Auth.rest_auth_required
     def extract_text_website(user_id):
         data = request.get_json()
         url = data.get('url')
-        logger.info(f"Extracting text from website: {url} for user: {user_id}")
+        logger.info(f"Extracting text from a website for user: {user_id}")
 
         if not url:
             logger.warning("Text extraction failed: Missing URL parameter.")
             return jsonify({'error': 'Missing URL parameter'}), 400
 
         try:
-            response = requests.get(url)
-            response.raise_for_status()
-            
-            content = response.content
+            page = fetch(url)
+
+            content = page.content
             content_hash = hashlib.sha256(content).hexdigest()
             
             # Check if the website already exists in the database
             existing_website = FileContent.query.filter_by(content_hash=content_hash).first()
             if existing_website:
-                logger.info(f"Website already exists: {url}")
+                logger.info("Website content already exists")
                 return jsonify({
                     'filename': url,
                     'file_id': existing_website.id,
                     'raw': { 
-                        'File' : content.decode(),
+                        'File' : content.decode(errors='replace'),
                         'type' : existing_website.file_type,
                         'size' : existing_website.size, 
                         'lastModified' : existing_website.last_modified
@@ -532,7 +531,7 @@ def setup_routes(app, file_processor):
                 })
 
             # Parse the website content
-            soup = BeautifulSoup(response.content, 'html.parser')
+            soup = BeautifulSoup(content, 'html.parser')
             for script in soup(['script', 'style']):
                 script.decompose()
             text = soup.get_text()
@@ -550,7 +549,7 @@ def setup_routes(app, file_processor):
                 content=content,
                 content_hash=content_hash,
                 size=len(content),
-                file_type=response.headers.get('Content-Type', '').split(';')[0],
+                file_type=page.content_type.split(';')[0],
                 text_content=text,
                 text_content_hash=text_content_hash,
                 last_modified=last_modified
@@ -558,13 +557,13 @@ def setup_routes(app, file_processor):
 
             db.session.add(file_content)
             db.session.commit()
-            logger.info(f"Website text extracted and saved successfully: {url}")
+            logger.info(f"Website text extracted and saved for user: {user_id}")
             return jsonify({
                 'filename': url,
                 'file_id': file_content.id,
                 'raw': {
-                    'File' : response.content.decode(),
-                    'type' : response.headers.get('Content-Type', '').split(';')[0],
+                    'File' : content.decode(errors='replace'),
+                    'type' : page.content_type.split(';')[0],
                     'size' : len(content),
                     'lastModified' : last_modified
                 },
@@ -574,12 +573,13 @@ def setup_routes(app, file_processor):
                 'content_type': 'file_content',
             })
 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to fetch website: {e}")
-            return jsonify({'error': 'Failed to fetch website', 'message': str(e)}), 500
+        except FetchError as e:
+            logger.warning(f"Website fetch refused or failed for user {user_id}: {e}")
+            return jsonify({'error': 'Failed to fetch website', 'message': str(e)}), 400
         except Exception as e:
-            logger.error(f"An error occurred during website text extraction: {e}")
-            return jsonify({'error': 'An error occurred', 'message': str(e)}), 500
+            db.session.rollback()
+            logger.error(f"An error occurred during website text extraction: {type(e).__name__}")
+            return jsonify({'error': 'An error occurred'}), 500
 
     @app.route('/api/extract_text', methods=['POST'])
     @Auth.rest_auth_required

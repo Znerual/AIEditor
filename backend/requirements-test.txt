@@ -21,6 +21,7 @@ pytest
 python-levenshtein
 quill-delta
 requests
-urllib3
+urllib3>=2
 # SQLAlchemy 2.1 maps postgresql:// to psycopg 3; this project uses psycopg2.
 sqlalchemy<2.1
+certifi

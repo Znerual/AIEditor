@@ -16,6 +16,9 @@ pdfminer
 setuptools
 Pillow
 beautifulsoup4
+certifi
+requests
+urllib3>=2
 fuzzywuzzy
 anthropic
 pydantic
