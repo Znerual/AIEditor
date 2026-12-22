@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from sqlalchemy.exc import IntegrityError
 from embedding_manager import EmbeddingManager
 from document_manager import DocumentManager
+import deletion
 from flask import jsonify, request, send_file
 from datetime import datetime
 from delta import Delta
@@ -468,7 +469,7 @@ def setup_routes(app, file_processor):
             logger.warning(f"Document deletion failed: Document not found for ID: {document_id}")
             return jsonify({'message': 'Document not found'}), 404
         
-        db.session.delete(document)
+        deletion.delete_document(document.id)
         db.session.commit()
         logger.info(f"Document deleted successfully: {document_id}")
         return jsonify({'message': 'Document deleted'}), 200
@@ -896,12 +897,8 @@ def setup_routes(app, file_processor):
     @Auth.rest_admin_auth_required
     def delete_user(user_id):
         logger.info(f"Deleting user: {user_id}")
-        user = User.query.get_or_404(user_id)
-        documents_from_user = Document.query.filter_by(user_id=user_id).all()
-        for document in documents_from_user:
-            logger.info(f"Deleting document: {document.id} owned by user: {user_id}")
-            db.session.delete(document)
-        db.session.delete(user)
+        User.query.get_or_404(user_id)
+        deletion.delete_user(user_id)
         db.session.commit()
         logger.info(f"User deleted successfully: {user_id}")
         return jsonify({'message': 'User deleted'}), 200
@@ -933,8 +930,8 @@ def setup_routes(app, file_processor):
     @Auth.rest_admin_auth_required
     def delete_document(document_id):
         logger.info(f"Deleting document: {document_id}")
-        document = Document.query.get_or_404(document_id)
-        db.session.delete(document)
+        Document.query.get_or_404(document_id)
+        deletion.delete_document(document_id)
         db.session.commit()
         logger.info(f"Document deleted successfully: {document_id}")
         return jsonify({'message': 'Document deleted'}), 200
@@ -995,8 +992,8 @@ def setup_routes(app, file_processor):
     @Auth.rest_admin_auth_required
     def delete_file_content(file_content_id):
         logger.info(f"Deleting file content: {file_content_id}")
-        file_content = FileContent.query.get_or_404(file_content_id)
-        db.session.delete(file_content)
+        FileContent.query.get_or_404(file_content_id)
+        deletion.delete_file_content(file_content_id)
         db.session.commit()
         logger.info(f"File content deleted successfully: {file_content_id}")
         return jsonify({'message': 'FileContent deleted'}), 200

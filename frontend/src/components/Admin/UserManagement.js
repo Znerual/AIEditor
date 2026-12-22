@@ -29,7 +29,7 @@ export const UserManagement = () => {
     }, [token]);
 
     const handleDeleteUser = async (userId) => {
-        if (!window.confirm('Are you sure you want to delete this user? This will also delete all of his documents')) return;
+        if (!window.confirm('Are you sure you want to delete this user? Their files and unshared documents are deleted; shared documents pass to a collaborator.')) return;
 
         try {
             const response = await fetch(`http://localhost:5000/api/admin/users/${userId}`, {
