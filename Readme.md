@@ -232,6 +232,8 @@ python app.py
 
 ### Administrators
 
+Deleting a user in the admin panel removes the account, its uploaded files, chat histories and unshared documents. A document shared with others is kept: it passes to the longest standing editor, or, if nobody can edit it, to the longest standing reader.
+
 Registration creates ordinary accounts only. Create an administrator, or promote an existing account, on the server:
 
 ```bash
