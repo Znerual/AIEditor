@@ -6,6 +6,7 @@ from flask_socketio import SocketIO
 from flask_migrate import Migrate
 from models import db
 from config import Config
+from auth import Auth
 from socket_manager import SocketManager
 from fileProcessor import FileProcessor
 from routes import setup_routes
@@ -46,6 +47,8 @@ def create_app():
     app.config.from_object(Config)
     if not app.config['SQLALCHEMY_DATABASE_URI']:
         raise RuntimeError("EDDY_DATABASE_URL is not set, see backend/.env.example")
+
+    Auth.require_secret()
 
     # Initialize database
     db.init_app(app)
