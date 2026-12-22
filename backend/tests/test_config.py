@@ -72,3 +72,11 @@ def test_development_server_listens_on_localhost_only(app):
 
 def test_development_server_address_is_configurable(app):
     assert bound_host(EDDY_HOST="0.0.0.0") == ["HOST 0.0.0.0"]
+
+
+def test_a_missing_model_key_is_named():
+    env = {key: value for key, value in os.environ.items() if key != "GEMINI_API_KEY"}
+    script = "from llm_manager import LLMManager; LLMManager().create_llm('fast')"
+    result = subprocess.run([sys.executable, "-c", script], cwd=SRC, env=env,
+                            capture_output=True, text=True, timeout=60)
+    assert "RuntimeError: Set GEMINI_API_KEY" in result.stderr

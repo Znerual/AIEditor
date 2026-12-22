@@ -765,11 +765,8 @@ class LLMManager:
     def __init__(self, debug: bool = False, provider: str = "google", **kwargs):
         self.debug = debug
         self.provider = provider
-        if kwargs.get("gemini_api_key", False):
-            self.gemini_api_key = kwargs["gemini_api_key"]
-        
-        if kwargs.get("anthropic_api_key", False):
-            self.anthropic_api_key = kwargs["anthropic_api_key"]
+        self.gemini_api_key = kwargs.get("gemini_api_key")
+        self.anthropic_api_key = kwargs.get("anthropic_api_key")
 
         if kwargs.get("ollama_base_url", False):
             self.ollama_base_url = kwargs["ollama_base_url"]
@@ -837,6 +834,8 @@ class LLMManager:
         elif provider.lower() == "ollama":
             llm = OllamaLLM(model_mode, temperature, response_format_model, response_format_json, base_url=kwargs.get("base_url", None), model_file=kwargs.get("model_file", None), model_file_name=kwargs.get("model_file_name", None))
         elif provider.lower() == "google" or provider.lower() == "gemini":
+            if not self.gemini_api_key:
+                raise RuntimeError("Set GEMINI_API_KEY, the server needs it to reach the language model")
             llm = GeminiLLM(model_mode, temperature, response_format_model, response_format_json, api_key=self.gemini_api_key)
         elif provider.lower() == "anthropic" or provider.lower() == "claude":
             llm = AnthropicLLM(model_mode, temperature, response_format_model, response_format_json=response_format_json, api_key=self.anthropic_api_key)

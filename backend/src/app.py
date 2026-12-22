@@ -105,10 +105,6 @@ socketio = SocketIO(
 )
 
 gemini_api_key = os.getenv("GEMINI_API_KEY") # read from environment variables
-if not gemini_api_key:
-    logger.error("GEMINI_API_KEY environment variable not set")
-    # exit(1)
-
 socket_manager = SocketManager(socketio, gemini_api_key=gemini_api_key, debug=Config.DEBUG)
 
 if __name__ == '__main__':
