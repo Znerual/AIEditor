@@ -16,9 +16,12 @@ import logging
 import hashlib
 import subprocess
 import uuid
+import tempfile
 import io
 import os
 logger = logging.getLogger('eddy_logger')
+
+PANDOC_TIMEOUT_SECONDS = 60
 
 def setup_routes(app, file_processor):
     @app.route('/api/login', methods=['POST'])
@@ -608,6 +611,7 @@ def setup_routes(app, file_processor):
                     file_type = file.content_type
                     last_modified_field_name = f"{file.filename}.lastModified"
                     file_last_modified_str = request.form.get(last_modified_field_name)
+                    filename = secure_filename(file.filename) or 'upload'
                     file_last_modified = None
                     if file_last_modified_str:
                         try:
@@ -616,7 +620,6 @@ def setup_routes(app, file_processor):
                             logger.warning(f"Could not parse last_modified for {filename}")
 
                     content = file.read()
-                    filename = secure_filename(file.filename)
                     
                     # Generate content hash
                     content_hash = hashlib.sha256(content).hexdigest()
@@ -654,7 +657,7 @@ def setup_routes(app, file_processor):
                         file_content.text_content_hash = file_content_data['text_content_hash']
                     except Exception as text_error:
                         # If text extraction fails, continue without text content
-                        logger.error(f"Text extraction failed: {str(text_error)}")
+                        logger.error(f"Text extraction failed: {type(text_error).__name__}")
                     
                     db.session.add(file_content)
                     db.session.commit()
@@ -670,10 +673,12 @@ def setup_routes(app, file_processor):
                     })
                     
                 except Exception as e:
-                    logger.error(f"Error processing file {file.filename}: {e}")
+                    db.session.rollback()
+                    # Database errors contain the file content, so only the type is logged and returned
+                    logger.error(f"Error processing an uploaded file: {type(e).__name__}")
                     results.append({
                         'filename': file.filename,
-                        'error': str(e),
+                        'error': 'The file could not be processed',
                         'success': False
                     })
             else:
@@ -756,36 +761,31 @@ def setup_routes(app, file_processor):
             logger.warning("Structure upload failed: No selected file.")
             return jsonify({'message': 'No selected file'}), 400
         
-        if file:
-            filename = secure_filename(file.filename)
-            filepath = os.path.join(Config.TMP_PATH, filename)
+        # A directory per request: uploads of the same name must not share a file
+        with tempfile.TemporaryDirectory(dir=Config.TMP_PATH) as directory:
+            filepath = os.path.join(directory, secure_filename(file.filename) or 'upload')
             file.save(filepath)
-            
+
             try:
-                # Convert the document to Markdown using Pandoc
+                # Convert the document to Markdown using Pandoc. --sandbox keeps the document
+                # from reading other files (e.g. LaTeX \\input) or fetching resources.
                 result = subprocess.run(
-                    ['pandoc', filepath, '-t', 'markdown', '--toc', '--normalize'],
+                    ['pandoc', '--sandbox', '-t', 'markdown', '--toc', '--', filepath],
                     capture_output=True,
                     text=True,
-                    check=True
+                    check=True,
+                    timeout=PANDOC_TIMEOUT_SECONDS
                 )
-                markdown_content = result.stdout
-                
-                # Optionally, remove the temporary file
-                os.remove(filepath)
-                
-                logger.info(f"Document structure converted successfully for user: {user_id}")
-                return jsonify({
-                    'message': 'Document converted successfully',
-                    'markdown': markdown_content
-                }), 200
-            except subprocess.CalledProcessError as e:
-                logger.error(f"Error during document conversion: {e}")
-                return jsonify({'message': 'Failed to convert document', 'error': str(e)}), 500
-        
-        logger.warning("Structure upload failed: File upload failed.")
-        return jsonify({'message': 'Failed to upload file'}), 500
-        
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                logger.error(f"Error during document conversion for user {user_id}: {type(e).__name__}")
+                return jsonify({'message': 'Failed to convert document'}), 500
+
+        logger.info(f"Document structure converted successfully for user: {user_id}")
+        return jsonify({
+            'message': 'Document converted successfully',
+            'markdown': result.stdout
+        }), 200
+
     # Admin routes
     @app.route('/api/admin', methods=['GET'])
     @Auth.rest_admin_auth_required

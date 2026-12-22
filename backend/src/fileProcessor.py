@@ -1,5 +1,6 @@
 import os
 import hashlib
+import tempfile
 from pathlib import Path
 
 class FileProcessor:
@@ -38,64 +39,62 @@ class FileProcessor:
         """
         try:
             import textract
-            # Create temporary file
-            temp_file_path = os.path.join(self.tmp_path, filename)
-            with open(temp_file_path, 'wb') as temp_file:
-                temp_file.write(content)
+            # A directory per call: concurrent uploads of the same name must not share a file
+            with tempfile.TemporaryDirectory(dir=self.tmp_path) as directory:
+                return self._extract(textract, os.path.join(directory, os.path.basename(filename)), content)
 
-            file_extension = Path(filename).suffix.lower()
-            
-            try:
-                # Handle different file types
-                if file_extension in ['.txt', '.csv', '.log']:
-                    extracted_text = self.read_text_file(temp_file_path)
-                
-                elif file_extension in ['.md', '.markdown']:
-                    extracted_text = self.read_text_file(temp_file_path)
-                
-                elif file_extension == '.pdf':
-                    # First try normal extraction
-                    extracted_text = textract.process(temp_file_path).decode()
-                    
-                    # If the extracted text doesn't look valid, try with tesseract
-                    if not self.is_mostly_text(extracted_text):
-                        extracted_text = textract.process(
-                            temp_file_path,
-                            method='tesseract'
-                        ).decode()
-                
-                else:
-                    # For unknown file types, try textract
-                    extracted_text = textract.process(temp_file_path).decode()
-                
-                # Verify the extracted text is valid
-                if not self.is_mostly_text(extracted_text):
-                    raise Exception("Extracted text appears to be invalid or corrupt")
-                
-                # Calculate hash
-                text_content_hash = hashlib.sha256(
-                    extracted_text.encode()
-                ).hexdigest()
-                
-                return {
-                    'text_content': extracted_text,
-                    'text_content_hash': text_content_hash,
-                    'extraction_method': 'success'
-                }
-
-            except Exception as extract_error:
-                raise Exception(
-                    f"Text extraction failed: {str(extract_error)}"
-                )
-            
         except Exception as e:
             return {
                 'text_content': '',
                 'text_content_hash': '',
                 'extraction_method': f'failed: {str(e)}'
             }
+
+    def _extract(self, textract, temp_file_path, content):
+        with open(temp_file_path, 'wb') as temp_file:
+            temp_file.write(content)
+
+        file_extension = Path(temp_file_path).suffix.lower()
+        
+        try:
+            # Handle different file types
+            if file_extension in ['.txt', '.csv', '.log']:
+                extracted_text = self.read_text_file(temp_file_path)
             
-        finally:
-            # Clean up temporary file
-            if os.path.exists(temp_file_path):
-                os.remove(temp_file_path)
+            elif file_extension in ['.md', '.markdown']:
+                extracted_text = self.read_text_file(temp_file_path)
+            
+            elif file_extension == '.pdf':
+                # First try normal extraction
+                extracted_text = textract.process(temp_file_path).decode()
+                
+                # If the extracted text doesn't look valid, try with tesseract
+                if not self.is_mostly_text(extracted_text):
+                    extracted_text = textract.process(
+                        temp_file_path,
+                        method='tesseract'
+                    ).decode()
+            
+            else:
+                # For unknown file types, try textract
+                extracted_text = textract.process(temp_file_path).decode()
+            
+            # Verify the extracted text is valid
+            if not self.is_mostly_text(extracted_text):
+                raise Exception("Extracted text appears to be invalid or corrupt")
+            
+            # Calculate hash
+            text_content_hash = hashlib.sha256(
+                extracted_text.encode()
+            ).hexdigest()
+            
+            return {
+                'text_content': extracted_text,
+                'text_content_hash': text_content_hash,
+                'extraction_method': 'success'
+            }
+
+        except Exception as extract_error:
+            raise Exception(
+                f"Text extraction failed: {str(extract_error)}"
+            )
