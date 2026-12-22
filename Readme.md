@@ -1,6 +1,6 @@
-# Eddy - AI-Augmented LaTeX Editor
+# Eddy - AI-Augmented Text Editor
 
-Eddy is a work-in-progress AI-enhanced LaTeX text editor designed to elevate your document creation process. Inspired by tools like Overleaf, Eddy combines a sleek editing environment with powerful AI-driven features to simplify and accelerate your workflow. Whether you're drafting academic papers, reports, or other structured documents, Eddy offers robust tools for creating, organizing, and refining your content.
+Eddy is a work-in-progress AI-enhanced rich text editor (Quill; it does not edit or compile LaTeX) designed to elevate your document creation process. Inspired by tools like Overleaf, Eddy combines a sleek editing environment with powerful AI-driven features to simplify and accelerate your workflow. Whether you're drafting academic papers, reports, or other structured documents, Eddy offers robust tools for creating, organizing, and refining your content.
 
 ---
 
@@ -54,14 +54,14 @@ Also, the following dependencies OS are required:
 
 **UbuntuDebian**
 ```bash
-sudo apt-get install python3-dev libxml2-dev libxslt1-dev antiword unrtf poppler-utils tesseract-ocr \
+sudo apt-get install python3-dev libpq-dev libxml2-dev libxslt1-dev antiword unrtf poppler-utils tesseract-ocr \
 flac ffmpeg lame libmad0 libsox-fmt-mp3 sox libjpeg-dev swig ghostscript pstotext
 ```
 
-Next, install texlive for pandoc and then pandoc itself:
+Next, install texlive for pandoc and then pandoc itself (2.15 or newer, for `--sandbox`):
 ```bash
 sudo apt-get install texlive pandoc
- ``
+```
 
 > Note: For Ubuntu 24.04, there is no recompiled pstotext available. Therefore, we need to build it from source.
 > Install build dependencies:
@@ -101,28 +101,14 @@ brew cask install xquartz
 brew install poppler antiword unrtf tesseract swig
 ```
 
-Then, the backend server can be started by running the `app.py` script:
-
-```bash
-python app.py
-```
-
 ### Step 3: Setup the Database
 
-Make sure that docker is installed and then run:
+Make sure that docker is installed. Choose a database password and run:
 ```bash
-docker pull pgvector/pgvector:0.8.0-pg17
-docker run --name eddy_database -p 5432:5432 -e POSTGRES_PASSWORD=1234 -e PGDATA=/home/ruzickal/Code/Privat/AIEditor/backend/db -d pgvector/pgvector:0.8.0-pg17
+docker run --name eddy_database -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" -d pgvector/pgvector:0.8.0-pg17
 ```
 
-
-> Old Version:
-> ```bash
-> docker pull postgres
-> docker run --name eddy_database -p 5432:5432 -e POSTGRES_PASSWORD=1234 -e PGDATA=/> home/ruzickal/Code/Privat/AIEditor/backend/db -d postgres
->```
-
-In the next step, we will create the right database, run this in a separate terminal while the container is running:
+In the next step, we will create the right database, run this while the container is running:
 
 ```bash
 docker exec -it eddy_database psql -U postgres
@@ -130,6 +116,19 @@ create database eddy_db;
 \c eddy_db;
 CREATE EXTENSION vector;
 ```
+
+### Step 4: Configure the Backend
+
+The backend is configured through environment variables. `backend/.env.example` lists them; the backend does not load `.env` files itself.
+
+| Variable | Meaning |
+| --- | --- |
+| `EDDY_DATABASE_URL` | required, e.g. `postgresql://postgres:<password>@localhost:5432/eddy_db` |
+| `EDDY_SECRET_KEY` | required, signs the login tokens; use at least 32 random characters, e.g. `openssl rand -hex 32` |
+| `GEMINI_API_KEY` | Gemini API key |
+| `EDDY_CORS_ORIGINS` | optional, comma separated origins of the frontend; default `http://localhost:3000,http://127.0.0.1:3000`; `*` is refused |
+
+The frontend reads `REACT_APP_DEBUG` (see `frontend/.env.example`).
 
 ## Setup from Scratch
 NOTE!: This is not recommended and its only here for reference and keeping track of the initial setup.
@@ -206,17 +205,25 @@ npx shadcn-ui@0.8.0 add button card menubar collapsible input label dialog alert
 
 ### Backend
 
-> Important Note: 
-> In order to try the AI features, the debug flag in the `Config.py` file needs to be set to `True`. Otherwise, mockup models will generate the content used in debug mode.
+> Note: `DEBUG = True` in `backend/src/config.py` replaces the language models with mock models.
 
 1. Activate the virtual environment.
-2. Run the backend using the `app.py` script:
+2. Set the variables from Step 4.
+3. Run the backend from `backend/src`:
 
 ```bash
+cd backend/src
 python app.py
 ```
 
-Make sure you have your gemini api key in your environment variables, named: `GEMINI_API_KEY` and other environment holding the secret key for token authentification in an environment variable called `EDDY_SECRET_KEY`
+### Administrators
+
+Registration creates ordinary accounts only. Create an administrator, or promote an existing account, on the server:
+
+```bash
+cd backend/src
+python create_admin.py admin@example.org
+```
 
 ### Frontend
 
@@ -269,16 +276,36 @@ CREATE EXTENSION vector;
 
 Since we use SQLAlchemy for database management, Alembic is used to manage database migrations. To create a new migration file, you need to have the Flask-Migrate extension installed.
 
-Then, run the following command to create a migration file:
+Then, run the following command in `backend/src` to create a migration file. It needs the variables from Step 4:
 
 ```bash
-flask db migrate -m "Add new column"
+flask --app app db migrate -m "Add new column"
 ```
 
 This will create a new migration file in the `migrations` directory. You can then apply the migration by running:
 
 ```bash
-flask db upgrade
+flask --app app db upgrade
+```
+
+Databases created before 2026-12-22 need this once: migration `c7a1f3d9e2b4` makes uploaded files unique per user instead of globally. Back up the database first.
+
+## Tests
+
+The backend tests need Docker (they start and remove a `pgvector/pgvector:pg16` container), [uv](https://docs.astral.sh/uv/) and, for the upload tests, pandoc. They use neither network services nor a Gemini key. Set `EDDY_TEST_DATABASE_URL` to use a disposable database instead; its tables are dropped.
+
+```bash
+cd backend
+uv run --no-project --python 3.12 --with-requirements requirements-test.txt pytest
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm ci
+CI=true npm test -- --watchAll=false
+npm run build
 ```
 
 ## Contribution
@@ -301,4 +328,4 @@ We welcome contributions to Eddy! If you'd like to report an issue, suggest a fe
 
 ---
 
-Thank you for using Eddy! We’re excited to help you create beautiful LaTeX documents faster and smarter.
+Thank you for using Eddy! We’re excited to help you create documents faster and smarter.
