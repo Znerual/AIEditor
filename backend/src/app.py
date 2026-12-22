@@ -110,7 +110,7 @@ if __name__ == '__main__':
     socket_manager.socketio.run(
         app, 
         debug=Config.DEBUG,
-        host='0.0.0.0',
+        host=Config.HOST,
         port=5000,
         allow_unsafe_werkzeug=True,
         log_output=False, # hide heartbeat messages

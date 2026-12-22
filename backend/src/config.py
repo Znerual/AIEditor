@@ -12,6 +12,8 @@ def _cors_origins():
 class Config:
     DEBUG = False
     SHOW_EMIT_SUCCESS = False
+    # Address of the development server (python app.py). 0.0.0.0 exposes it to the network.
+    HOST = os.getenv('EDDY_HOST') or '127.0.0.1'
     # Comma separated list in EDDY_CORS_ORIGINS; defaults to the React development server
     CORS_ORIGINS = _cors_origins()
     # e.g. postgresql://postgres:<password>@localhost:5432/eddy_db

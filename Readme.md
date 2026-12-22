@@ -127,6 +127,7 @@ The backend is configured through environment variables. `backend/.env.example` 
 | `EDDY_SECRET_KEY` | required, signs the login tokens; use at least 32 random characters, e.g. `openssl rand -hex 32` |
 | `GEMINI_API_KEY` | Gemini API key |
 | `EDDY_CORS_ORIGINS` | optional, comma separated origins of the frontend; default `http://localhost:3000,http://127.0.0.1:3000`; `*` is refused |
+| `EDDY_HOST` | optional, address the development server (`python app.py`) listens on; default `127.0.0.1`. Set `0.0.0.0` to reach it from other machines or from outside a container |
 
 The frontend reads `REACT_APP_DEBUG` (see `frontend/.env.example`).
 
